@@ -302,14 +302,14 @@ internal static partial class SetupHost
                 if (PrivateFiles.Exists(activationPath)) File.Delete(activationPath);
                 VerifyInventory(root, journal.NewManifest, installed: true, rejected, stop: stop);
                 string manifestRoot = File.Exists(Path.Combine(rejected, "runtime-manifest.json")) ? rejected : root;
-                MoveKnownEntries(root, rejected, ReadInventory(manifestRoot, journal.NewManifest));
+                await MoveKnownEntriesAsync(root, rejected, ReadInventory(manifestRoot, journal.NewManifest), stop);
                 Save(journal = journal with { Phase = "rollback-placing" });
             }
             var restored = InstallationActivation.For(registration, journal.OldManifest);
             if (journal.Phase == "rollback-placing")
             {
                 VerifyInventory(root, journal.OldManifest, installed: true, previous, stop: stop);
-                MoveKnownEntries(previous, root, oldInventory);
+                await MoveKnownEntriesAsync(previous, root, oldInventory, stop);
                 VerifyInventory(root, journal.OldManifest, installed: true, stop: stop);
                 await VerifySchema(root, journal.OldManifest);
                 store.Files.Publish(Path.Combine(store.JournalRoot, "candidate.json"), StrictJson.Write(restored), replace: true);
@@ -376,7 +376,7 @@ internal static partial class SetupHost
             {
                 store.Files.RequireDirectory(root);
                 CheckKnownTree(root, previous, oldInventory, remove, stop);
-                MoveKnownEntries(root, previous, oldInventory);
+                await MoveKnownEntriesAsync(root, previous, oldInventory, stop);
             }
             Save(journal = journal with { Phase = remove ? "removing" : "placing" });
             if (fixtureCheckpoint == "evacuated")
@@ -405,7 +405,7 @@ internal static partial class SetupHost
             store.Files.EnsureDirectory(root);
             VerifyInventory(root, newDigest, installed: true, staged, stop: stop);
             var replacement = ReadInventory(File.Exists(Path.Combine(staged, "runtime-manifest.json")) ? staged : root, newDigest);
-            MoveKnownEntries(staged, root, replacement);
+            await MoveKnownEntriesAsync(staged, root, replacement, stop);
             Directory.Delete(staged);
         }
         VerifyInventory(root, newDigest, installed: true, stop: stop);
@@ -602,15 +602,16 @@ internal static partial class SetupHost
         }
     }
 
-    private static void MoveKnownEntries(string source, string destination, MaintenanceInventory inventory)
+    private static async Task MoveKnownEntriesAsync(string source, string destination, MaintenanceInventory inventory, CancellationToken stop)
     {
         using var sourcePin = new DirectoryPins(source);
         using var targetPin = new DirectoryPins(destination);
         foreach (string name in inventory.TopLevel)
         {
             string entry = Path.Combine(source, name);
-            if (PrivateFiles.Exists(entry) && !MoveFileEx(entry, Path.Combine(destination, name), 8))
-                throw new SetupFailure("RUNTIME_PLACEMENT_FAILED");
+            stop.ThrowIfCancellationRequested();
+            if (PrivateFiles.Exists(entry))
+                await RuntimePlacement.MoveAsync(entry, Path.Combine(destination, name), stop);
         }
     }
 
