@@ -8,7 +8,15 @@ Selecting a folder starts a read-only preview. Expand a service to edit its work
 
 SQLite version 2 adds one WorkspaceImport record per imported project. Its baseline stores application and working tree IDs, command fingerprints, service links and original detected configurations. Edits live in the ordinary Service records. A nested write commits the project, receipt and services together. Replaying an identical request returns the existing project. A new request for an existing directory is rejected.
 
-SQLite version 3 adds RunProfile records for service steps and working tree branch selections. Setup upgrades earlier supported versions under the maintenance fence. The migration updates the catalog digest and authenticated version atomically. Existing manual projects can remain without an import record. Verified backups include import metadata and profiles. Use a version 3 compatible runtime after migration. Older binaries cannot reopen the upgraded database.
+SQLite version 3 adds RunProfile records for service steps and working tree branch selections. Setup upgrades earlier supported versions under the maintenance fence. The migration updates the catalog digest and authenticated version atomically. Existing manual projects can remain without an import record. Verified backups include import metadata and profiles.
+
+## Full Stack service category
+
+SQLite version 4 extends the Service category constraint with `FULL_STACK`. Existing service categories remain unchanged, including previously reviewed Next.js projects.
+
+The application migrates supported earlier schemas in one transaction. SQLite requires a table rebuild to extend this constraint. Only the private migration connection suspends foreign key enforcement to prevent cascading deletes. The migration copies every Service column, recreates indexes, validation triggers and installed write tracking, and checks foreign keys before commit. Installed upgrades require the existing maintenance fence and authenticated catalog update.
+
+Back up the database before upgrading. After migration use a version 4 compatible runtime. Earlier binaries, including v0.1.5, cannot open this schema. Rolling back requires restoring a verified pre-upgrade backup with the matching runtime. Qualify upgrades on disposable databases with existing services, environment rows, pre-commands, workspace imports and run profiles. Verify backup and restore, first-write tracking, and the packaged installer upgrade before publishing.
 
 ## Development
 

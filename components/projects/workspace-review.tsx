@@ -8,7 +8,7 @@ import { Choice } from "@/components/ui/choice"
 import { ArgumentEditor } from "@/components/services/argument-editor"
 import { scanWorkspace } from "@/lib/projects/browser-client"
 import { windowsAbsolutePathSchema } from "@/lib/contracts/projects"
-import { serviceCategorySchema } from "@/lib/contracts/services"
+import { serviceCategoryLabels, serviceCategoryOptions, serviceCategorySchema } from "@/lib/contracts/services"
 import {
   errors,
   initial,
@@ -188,7 +188,7 @@ function Editor({
           <Choice
             label="Category"
             value={c.category}
-            options={options(serviceCategorySchema.options)}
+            options={serviceCategoryOptions}
             onChange={(v) =>
               update({ category: serviceCategorySchema.parse(v) })
             }
@@ -485,7 +485,7 @@ export function WorkspaceReview({
                         ]
                           .filter(Boolean)
                           .join(" · ")}
-                    {row.config.category === "WORKER" ? " · Worker" : ""}
+                    {" · " + serviceCategoryLabels[row.config.category]}
                   </span>
                 </button>
                 {!row.app && (

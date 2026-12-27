@@ -47,7 +47,6 @@ const backend = new Set([
   "go",
 ])
 const frontend = new Set([
-  "nextjs",
   "vite",
   "react",
   "react-native",
@@ -154,7 +153,13 @@ export async function planWorkspace(
         )
         const ids = technologies.map((t) => t.id)
         const isBackend = ids.some((id) => backend.has(id))
-        const isFrontend = ids.some((id) => frontend.has(id))
+        const mainCategory = ids.includes("nextjs")
+          ? "FULL_STACK"
+          : isBackend
+            ? "BACKEND"
+            : ids.some((id) => frontend.has(id))
+              ? "FRONTEND"
+              : "CUSTOM"
         const name = title(path.basename(absolute))
         const suggestions: Application["suggestions"] = []
         if (!local.warnings.length) {
@@ -166,14 +171,7 @@ export async function planWorkspace(
               label = base + " " + i
             const configuration = serviceCreateSchema.safeParse({
               name: label,
-              category:
-                role !== "main"
-                  ? "WORKER"
-                  : isBackend
-                    ? "BACKEND"
-                    : isFrontend
-                      ? "FRONTEND"
-                      : "CUSTOM",
+              category: role === "main" ? mainCategory : "WORKER",
               workingDirectory: absolute,
               executable: command.invocation.executable,
               arguments: command.invocation.args,

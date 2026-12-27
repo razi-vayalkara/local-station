@@ -986,12 +986,25 @@ async function verifySmartService(id, projectPath, dialog, manual) {
     3
   )
   await fill("#service-name", "Browser UI service")
+  async function selectCategory(label, captureOptions = false) {
+    await evaluate("document.querySelector('#service-category').closest('[role=dialog]').scrollTop = 0")
+    await click(selector("#service-category"), "Service category")
+    await see("Full Stack", '[role="listbox"]')
+    if (captureOptions) {
+      await delay(250)
+      await capture("24-full-stack-selection")
+    }
+    await click(`[...document.querySelectorAll('[role=option]')].find(option => option.innerText.trim() === ${literal(label)})`, label)
+    await see(label, "#service-category")
+  }
+  await selectCategory("Full Stack", true)
   await press("Create service", dialog)
   await see("Browser UI service")
   await waitFor(
     () => evaluate("!document.querySelector('[role=dialog]')"),
     "service creation dismissal"
   )
+  await see("Full Stack", "[data-service-id]")
   await press("View details for Browser UI service", "main")
   await waitFor(
     () =>
@@ -1009,6 +1022,7 @@ async function verifySmartService(id, projectPath, dialog, manual) {
     async () => (await json(savedUrl))?.data,
     "persisted service configuration"
   )
+  assert.equal(saved.category, "FULL_STACK")
   assert.deepEqual(saved.arguments, ["run", "dev"])
   assert.deepEqual(
     saved.preCommands.map(({ executable, arguments: args }) => [
@@ -1023,6 +1037,9 @@ async function verifySmartService(id, projectPath, dialog, manual) {
   )
   await navigate(detailWithPreCommands)
   await see("Pre-commands")
+  await see("Full Stack", "[data-service-details]")
+  await see("Next.js", "[data-service-details]")
+  await capture("25-full-stack-detail")
   const runtimeOperation = (url) =>
     fetch(url, { method: "POST", headers: { "X-DevStation-CSRF": "1" } })
   const runtime = async () =>
@@ -1232,15 +1249,19 @@ async function verifySmartService(id, projectPath, dialog, manual) {
     await rowKeys(),
     saved.preCommands.map(({ id }) => "pre-" + id)
   )
+  await see("Full Stack", "#service-category")
+  await selectCategory("Backend")
   await evaluate(control("Reorder pre-command 1", dialog) + ".focus()")
   await key("ArrowDown", 40)
   await press("Save changes", dialog)
   await waitFor(async () => {
     const current = (await json(savedUrl))?.data
-    return current?.preCommands[1]?.id === saved.preCommands[0].id
+    return current?.category === "BACKEND" && current.preCommands[1]?.id === saved.preCommands[0].id
   }, "reordered command persistence")
   await press("Edit service", overview)
   await see("Edit service", dialog)
+  await see("Backend", "#service-category")
+  await selectCategory("Full Stack")
   for (let index = 3; index > 0; index--)
     await press(`Remove pre-command ${index}`, dialog)
   await waitFor(
@@ -1252,6 +1273,7 @@ async function verifySmartService(id, projectPath, dialog, manual) {
     () => evaluate("!document.querySelector('[role=dialog]')"),
     "service edit dismissal"
   )
+  assert.equal((await json(savedUrl)).data.category, "FULL_STACK")
   assert.deepEqual((await json(savedUrl)).data.preCommands, [])
   await waitFor(
     () => evaluate(`document.activeElement === (${editOverview})`),
@@ -1492,6 +1514,7 @@ async function verifyBrowser() {
     await see("0 services selected", management)
     await press("Select all", management)
     await fill(management + " input[maxlength='120']", "Dashboard")
+    await see("Full Stack", management + ' [aria-label="Category"]')
     await press("Run profile", management)
     await click(selector('[role="option"]:last-child'), "Workspace profile")
     await press("Package manager", management)
@@ -1524,6 +1547,15 @@ async function verifyBrowser() {
       "Return to dashboard"
     )
     await see("feature/dashboard", management)
+    const overviewToggle = "[...document.querySelectorAll('summary')].find(el => el.innerText === 'Workspace overview')"
+    await click(overviewToggle, "Workspace overview")
+    const rootSummary = overviewToggle + ".parentElement.querySelector(':scope > details > summary')"
+    await evaluate(rootSummary + ".focus()")
+    await key("Enter", 13)
+    await delay(250)
+    await capture("22-nextjs-discovery")
+    await see("Next.js", management)
+    await click(overviewToggle, "Close workspace overview")
     for (const [width, height, theme, scale] of [
       [1280, 800, "light", 1],
       [1024, 640, "dark", 1.25],
@@ -1578,7 +1610,13 @@ async function verifyBrowser() {
     ).run(randomUUID(), database.prepare("SELECT id FROM Project").pluck().get(),
       "Dashboard worker", "WORKER", first, "node")
     await command("Page.reload", { ignoreCache: true })
-    const projectGit = "Project Source Control"
+    const projectGit = "Source Control"
+    await see(projectGit, "main")
+    assert.equal(await evaluate(control(projectGit, "main") + ".innerText.trim()"), projectGit)
+    await see("Full Stack", "[data-service-id]")
+    assert.equal(database.prepare("SELECT category FROM Service WHERE name='Dashboard'").pluck().get(), "FULL_STACK")
+    await waitFor(() => evaluate("document.querySelectorAll('[data-service-id]').length === 2 && document.querySelector('[data-service-id]').innerText.includes('main')"), "shared services loaded")
+    await capture("23-source-control-full-stack")
     const serviceGit = "Source Control for Dashboard"
     const dialog = '[role="dialog"]'
     const source = '[aria-label="Source Control"]'
@@ -1706,6 +1744,14 @@ async function verifyBrowser() {
     await capture("13-saved-branches")
     await closeGit(projectGit)
     await see("Rescan Project", "body")
+    // Simulate an existing reviewed Next.js service explicitly saved as Frontend.
+    const dashboard = database.prepare("SELECT projectId,id FROM Service WHERE name='Dashboard'").get()
+    const editCategory = await fetch(new URL(`/api/projects/${dashboard.projectId}/services/${dashboard.id}`, app), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-DevStation-CSRF": "1" },
+      body: JSON.stringify({ category: "FRONTEND" }),
+    })
+    assert.equal(editCategory.status, 200)
     pkg.scripts.test = "node test.js"
     await writeFile(manifest, JSON.stringify(pkg))
     await press("Rescan Project")
@@ -1717,6 +1763,7 @@ async function verifyBrowser() {
     )
     await press("Rescan Project")
     await see("No changes detected.", "body")
+    assert.deepEqual(database.prepare("SELECT category FROM Service ORDER BY name").pluck().all(), ["FRONTEND", "WORKER"])
     await key("Escape", 27)
     await press("Edit Project")
     await fill("#project-path", second)

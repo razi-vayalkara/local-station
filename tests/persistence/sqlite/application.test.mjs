@@ -20,29 +20,47 @@ import {
 } from "../../../lib/persistence/sqlite-cutover.mjs"
 import { createPrivateFixture, verifyPrivateFixture } from "./fixture.mjs"
 
-for (const version of [1, 2]) test(`version ${version} development upgrade preserves manual registrations and is repeatable`, (t) => {
+for (const version of [1, 2, 3]) test(`version ${version} development upgrade preserves manual registrations and is repeatable`, (t) => {
   const { root } = createPrivateFixture(t)
   const file = join(root, "upgrade.sqlite")
   const projectId = randomUUID()
+  const serviceId = randomUUID()
   const before = new Database(file)
   try {
     before.exec(readFileSync("prisma/sqlite/migrations/20261211120000_foundation/migration.sql", "utf8"))
     before.prepare("INSERT INTO Project(id,name,rootPath,normalizedRootPath,updatedAt) VALUES (?, 'Manual', ?, ?, CURRENT_TIMESTAMP)").run(projectId, root, root.toLowerCase())
-    before.prepare("INSERT INTO Service(id,projectId,name,category,workingDirectory,executable,updatedAt) VALUES (?, ?, 'Web', 'FRONTEND', ?, 'npm', CURRENT_TIMESTAMP)").run(randomUUID(),projectId,root)
-    if (version === 2) before.exec(readFileSync("prisma/sqlite/migrations/20261222120000_workspace_import/migration.sql", "utf8"))
+    before.prepare("INSERT INTO Service(id,projectId,name,category,workingDirectory,executable,updatedAt) VALUES (?, ?, 'Web', 'FRONTEND', ?, 'npm', CURRENT_TIMESTAMP)").run(serviceId,projectId,root)
+    before.prepare("INSERT INTO ServicePreCommand(id,serviceId,position,executable) VALUES (?,?,0,'npm')").run(randomUUID(),serviceId)
+    before.prepare("INSERT INTO ServiceEnvironmentVariable(id,serviceId,environment,key,normalizedKey,encryptedValue,position,updatedAt) VALUES (?,?,'TESTING','TEST','TEST','fixture',0,CURRENT_TIMESTAMP)").run(randomUUID(),serviceId)
+    if (version >= 2) before.exec(readFileSync("prisma/sqlite/migrations/20261222120000_workspace_import/migration.sql", "utf8"))
+    if (version >= 2) {
+      before.prepare("INSERT INTO WorkspaceImport(projectId,requestId,requestDigest,revision,baseline) VALUES (?,?,'fixture','reviewed','{}')").run(projectId, randomUUID())
+    }
+    if (version === 3) {
+      before.exec(readFileSync("prisma/sqlite/migrations/20261222170000_run_profiles/migration.sql", "utf8"))
+      before.prepare("INSERT INTO RunProfile(id,projectId,name,nameKey,configuration) VALUES (?,?,'Demo','demo','{}')").run(randomUUID(),projectId)
+    }
     before.pragma("user_version = " + version)
   } finally {
     before.close()
   }
   initializeDevelopmentSqlite(file)
   initializeDevelopmentSqlite(file)
-  const after = new Database(file, { readonly: true })
+  const after = new Database(file, { fileMustExist: true })
   try {
-    assert.equal(after.pragma("user_version", { simple: true }), 3)
-    assert.equal(after.prepare("SELECT count(*) FROM RunProfile").pluck().get(), 0)
+    assert.equal(after.pragma("user_version", { simple: true }), 4)
+    assert.equal(after.prepare("SELECT count(*) FROM RunProfile").pluck().get(), version === 3 ? 1 : 0)
     assert.equal(after.prepare("SELECT name FROM Service WHERE projectId=?").pluck().get(projectId), "Web")
-    assert.equal(after.prepare("SELECT count(*) FROM WorkspaceImport").pluck().get(), 0)
+    assert.equal(after.prepare("SELECT revision FROM WorkspaceImport WHERE projectId=?").pluck().get(projectId), version >= 2 ? "reviewed" : undefined)
     assert.deepEqual(after.pragma("foreign_key_check"), [])
+    assert.equal(after.prepare("SELECT category FROM Service WHERE id=?").pluck().get(serviceId), "FRONTEND")
+    assert.equal(after.prepare("SELECT executable FROM ServicePreCommand WHERE serviceId=?").pluck().get(serviceId), "npm")
+    assert.equal(after.prepare("SELECT encryptedValue FROM ServiceEnvironmentVariable WHERE serviceId=?").pluck().get(serviceId), "fixture")
+    const change = after.prepare("UPDATE Service SET category=? WHERE id=?")
+    for (const category of ["FULL_STACK", "BACKEND", "WORKER", "CUSTOM", "DATABASE", "FRONTEND"])
+      assert.equal(change.run(category, serviceId).changes, 1)
+    assert.throws(() => change.run("UNKNOWN", serviceId), /CHECK/)
+    assert.throws(() => after.exec("UPDATE Service SET arguments='[1]'"), /must be strings/)
   } finally {
     after.close()
   }
@@ -159,7 +177,7 @@ test("authenticated daemon owns CRUD, ordered commands, revisions and restart of
     collection,
     {
       name: "Fixture service",
-      category: "CUSTOM",
+      category: "FULL_STACK",
       workingDirectory: live.root,
       executable: "node.exe",
       arguments: ["main.js", "two words"],
@@ -176,6 +194,7 @@ test("authenticated daemon owns CRUD, ordered commands, revisions and restart of
     preCommands: [...created.preCommands].reverse(),
   })
   const read = await send("GET", service)
+  assert.equal(read.category, "FULL_STACK")
   assert.deepEqual(read.arguments, ["main.js", "two words"])
   assert.deepEqual(
     read.preCommands.map(({ arguments: args }) => args[0]),
@@ -241,7 +260,7 @@ test("authenticated daemon owns CRUD, ordered commands, revisions and restart of
   app = createDaemonApp(config)
   assert.equal((await send("GET", projectPath)).name, "Renamed project")
   await send("DELETE", service)
-  await send("DELETE", projectPath)
+  await send("DELETE", projectPath, { keyword: "REMOVE", serviceCount: 0, rootPath: live.root })
   await disconnectApplicationDatabase()
 
   await restoreSqliteBackup(
@@ -257,6 +276,7 @@ test("authenticated daemon owns CRUD, ordered commands, revisions and restart of
   await connectApplicationDatabase()
   app = createDaemonApp(config)
   assert.equal((await send("GET", profile)).revision, 1)
+  assert.equal((await send("GET", service)).category, "FULL_STACK")
   assert.deepEqual((await send("GET", service)).preCommands, read.preCommands)
   await disconnectApplicationDatabase()
   process.env.DEVSTATION_SQLITE_GENERATION = randomUUID()

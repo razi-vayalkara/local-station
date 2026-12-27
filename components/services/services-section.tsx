@@ -9,6 +9,7 @@ import {
   Code2,
   Cog,
   Database,
+  Layers,
   Play,
   Plus,
   Server,
@@ -23,7 +24,7 @@ import {
   type DevelopmentPort,
 } from "@/lib/contracts/ports"
 import type { ServiceRuntime } from "@/lib/contracts/runtime"
-import type { ServiceCategory, ServiceSummary } from "@/lib/contracts/services"
+import { serviceCategoryLabels, type ServiceCategory, type ServiceSummary } from "@/lib/contracts/services"
 import { fetchDevelopmentPorts, portKeys } from "@/lib/ports/browser-client"
 import {
   fetchServices,
@@ -52,14 +53,14 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
-const category: Record<ServiceCategory, { label: string; icon: typeof Code2 }> =
-  {
-    FRONTEND: { label: "Frontend", icon: Code2 },
-    BACKEND: { label: "Backend", icon: Server },
-    DATABASE: { label: "Database", icon: Database },
-    WORKER: { label: "Worker", icon: Cog },
-    CUSTOM: { label: "Custom", icon: Boxes },
-  }
+const categoryIcons: Record<ServiceCategory, typeof Code2> = {
+  FRONTEND: Code2,
+  BACKEND: Server,
+  FULL_STACK: Layers,
+  DATABASE: Database,
+  WORKER: Cog,
+  CUSTOM: Boxes,
+}
 
 function ServiceRow({
   projectName,
@@ -78,8 +79,7 @@ function ServiceRow({
   launchEnvironment: ServiceEnvironment
   browserListener?: DevelopmentPort
 }) {
-  const presentation = category[service.category]
-  const Icon = presentation.icon
+  const Icon = categoryIcons[service.category]
   return (
     <article
       data-service-id={service.id}
@@ -102,7 +102,7 @@ function ServiceRow({
             </h3>
             <ServiceBranch projectId={service.projectId} serviceId={service.id} />
           </div>
-          <p className="text-xs text-muted-foreground">{presentation.label}</p>
+          <p className="text-xs text-muted-foreground">{serviceCategoryLabels[service.category]}</p>
         </div>
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">

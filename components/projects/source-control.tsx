@@ -206,7 +206,7 @@ export function SourceControl({
   const title = useRef<HTMLHeadingElement>(null)
   const label = service
     ? "Source Control for " + service.name
-    : "Project Source Control"
+    : "Source Control"
   const client = useQueryClient()
   const query = useSource(projectId, !service)
   const mutation = useMutation({
@@ -233,21 +233,30 @@ export function SourceControl({
         }
       }}
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DialogTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={label}
-            >
-              <GitBranch />
-            </Button>
-          </DialogTrigger>
-        </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
+      {service ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DialogTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={label}
+              >
+                <GitBranch />
+              </Button>
+            </DialogTrigger>
+          </TooltipTrigger>
+          <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+      ) : (
+        <DialogTrigger asChild>
+          <Button type="button" variant="ghost">
+            <GitBranch />
+            Source Control
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent
         onOpenAutoFocus={(event) => {
           event.preventDefault()
