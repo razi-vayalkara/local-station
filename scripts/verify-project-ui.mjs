@@ -43,7 +43,6 @@ let socket
 let daemon
 let isolatedNextDir
 let originalClipboard
-let discardEnvironment = false
 const screenshots = process.env.DEVSTATION_WORKSPACE_SCREENSHOTS
 const serviceScreenshots =
   process.env.DEVSTATION_SERVICE_CONFIGURATION_SCREENSHOTS
@@ -1403,10 +1402,7 @@ async function verifyBrowser() {
     if (id) pending.get(id)?.(JSON.parse(data))
     if (method === "Page.javascriptDialogOpening")
       void command("Page.handleJavaScriptDialog", {
-        accept:
-          discardEnvironment &&
-          params.type === "confirm" &&
-          params.message === "Discard unsaved environment changes?",
+        accept: false,
       }).catch((error) => errors.push(error.message))
     if (method === "Runtime.exceptionThrown")
       errors.push("Uncaught browser exception")
@@ -1438,6 +1434,40 @@ async function verifyBrowser() {
   for (const domain of ["Page", "Runtime", "Network"])
     await command(domain + ".enable")
   console.log("Browser:", (await command("Browser.getVersion")).product)
+  if (process.argv.includes("--workspace")) {
+    const manifest = join(first, "package.json")
+    const pkg = JSON.parse(await readFile(manifest, "utf8"))
+    pkg.scripts.dev = "next dev"
+    await writeFile(manifest, JSON.stringify(pkg))
+    await command("Page.addScriptToEvaluateOnNewDocument", {
+      source: `const originalFetch = window.fetch.bind(window)
+        window.fetch = (input, init) =>
+          input === "/api/application-update"
+            ? Promise.resolve(Response.json({ update: null }))
+            : originalFetch(input, init)`,
+    })
+    await setViewport(1280, 800)
+    await navigate("/projects/new")
+    await fill("#project-path", first)
+    await fill("#project-name", "Workspace fixture")
+    await see("Environment & dependencies", "body")
+    await press("Import project")
+    await see("Rescan Project", "body")
+    pkg.scripts.test = "node test.js"
+    await writeFile(manifest, JSON.stringify(pkg))
+    await press("Rescan Project")
+    await see("New command · . · test", "body")
+    await press("Apply review (0 new)")
+    await waitFor(
+      () => evaluate("!document.querySelector('[role=dialog]')"),
+      "review saved"
+    )
+    await press("Rescan Project")
+    await see("No changes detected.", "body")
+    await verifyBrowserTraffic()
+    console.log("Workspace import and repeat rescan passed")
+    return
+  }
   if (smartServiceOnly) {
     const response = await fetch(new URL("/api/projects", app), {
       method: "POST",
@@ -1924,13 +1954,16 @@ async function verifyBrowser() {
     "stored Testing unlock"
   )
   await fill(variableValue(1), "cancelled")
-  discardEnvironment = true
   await press("Cancel", dialog)
+  await see("Discard unsaved environment changes?", "[role=alertdialog]")
+  await press("Keep editing", "[role=alertdialog]")
+  await press("Cancel", dialog)
+  await see("Discard unsaved environment changes?", "[role=alertdialog]")
+  await press("Discard changes", "[role=alertdialog]")
   await waitFor(
     () => evaluate("!document.querySelector('[role=dialog]')"),
     "dirty environment discard"
   )
-  discardEnvironment = false
   await press(environmentLabel, overview)
   await chooseProfile("Testing")
   await waitForValue(1, "")

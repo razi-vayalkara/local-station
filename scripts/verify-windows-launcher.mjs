@@ -27,6 +27,7 @@ import {
   system32,
 } from "./windows-package-process.mjs"
 import {
+  closeFixtureBrowser,
   expectMissingRuntime,
   expectStartupStatus,
   launchFixture,
@@ -483,47 +484,6 @@ async function windowsMetrics(pid) {
     }
   )
   return JSON.parse(result)
-}
-
-async function closeFixtureBrowser(stamp, graceful = true) {
-  const started = performance.now()
-  const command = `
-    $ErrorActionPreference = 'Stop'
-    $p = Get-Process -Id ([int]$env:DEVSTATION_FIXTURE_BROWSER_PID) -ErrorAction SilentlyContinue
-    if (-not $p) { 'already-exited'; exit 0 }
-    try {
-      $null = $p.Handle
-      if ($p.HasExited -or $p.Path -ne $env:DEVSTATION_FIXTURE_BROWSER_IMAGE -or
-          $p.StartTime.ToUniversalTime().ToFileTimeUtc() -ne [long]$env:DEVSTATION_FIXTURE_BROWSER_CREATED) { 'stamp-no-longer-live'; exit 0 }
-      if (($env:DEVSTATION_FIXTURE_BROWSER_GRACEFUL -ne '1' -or -not $p.CloseMainWindow()) -and -not $p.HasExited) { $p.Kill() }
-      if (-not $p.WaitForExit(5000)) {
-        if (-not $p.HasExited) { $p.Kill() }
-        if (-not $p.WaitForExit(3000)) { throw 'Fixture browser is still running.' }
-      }
-    } catch {
-      if (-not $p.HasExited) { throw }
-    }
-    'exit-verified'
-    exit 0
-  `
-  const result = await run(
-    powershell,
-    ["-NoProfile", "-NonInteractive", "-Command", command],
-    {
-      capture: true,
-      timeout: 12_000,
-      env: {
-        ...process.env,
-        DEVSTATION_FIXTURE_BROWSER_PID: String(stamp.pid),
-        DEVSTATION_FIXTURE_BROWSER_CREATED: String(stamp.created),
-        DEVSTATION_FIXTURE_BROWSER_IMAGE: stamp.image,
-        DEVSTATION_FIXTURE_BROWSER_GRACEFUL: graceful ? "1" : "0",
-      },
-    }
-  )
-  console.log(
-    `Fixture Chrome close (${graceful ? "warm startup" : "teardown"}): ${result} in ${Math.round(performance.now() - started)} ms`
-  )
 }
 
 async function verifyFixtureProfilesClosed(profiles) {

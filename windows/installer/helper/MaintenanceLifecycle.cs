@@ -122,7 +122,7 @@ internal static partial class SetupHost
                 catch (Exception error) when (error is IOException or SetupFailure or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
                 { mode = "damaged"; }
             }
-            bool canRollback = sqliteState.HasSealedSelection && ReadInstalledManifest(store, oldDigest).SqliteSchema == 1 && existing is not null &&
+            bool canRollback = sqliteState.HasSealedSelection && ReadInstalledManifest(store, oldDigest).SqliteSchema == 2 && existing is not null &&
                 journal is { Operation: "replace", Phase: "placing" or "ready" or "rollback-evacuating" or "rollback-placing" or "rollback-ready" };
             return new { ok = true, state = mode, destination = root, installedVersion = oldVersion, uninstallCommand = uninstaller, canRollback,
                 legacyMigration = !registration.NativeSqlite && !sqliteState.HasSealedSelection };
@@ -282,7 +282,7 @@ internal static partial class SetupHost
         var oldInventory = ReadInstalledManifest(store, journal.OldManifest);
         if (rollback)
         {
-            if (oldInventory.SqliteSchema != 1) throw new SetupFailure("SQLITE_INCOMPATIBLE_RUNTIME");
+            if (oldInventory.SqliteSchema != 2) throw new SetupFailure("SQLITE_INCOMPATIBLE_RUNTIME");
             string rejected = Path.Combine(scratch, "rejected");
             if (journal.Phase is "placing" or "ready")
             {
@@ -302,14 +302,14 @@ internal static partial class SetupHost
                 if (PrivateFiles.Exists(activationPath)) File.Delete(activationPath);
                 VerifyInventory(root, journal.NewManifest, installed: true, rejected, stop: stop);
                 string manifestRoot = File.Exists(Path.Combine(rejected, "runtime-manifest.json")) ? rejected : root;
-                MoveKnownEntries(root, rejected, ReadInventory(manifestRoot, journal.NewManifest));
+                await MoveKnownEntriesAsync(root, rejected, ReadInventory(manifestRoot, journal.NewManifest), stop);
                 Save(journal = journal with { Phase = "rollback-placing" });
             }
             var restored = InstallationActivation.For(registration, journal.OldManifest);
             if (journal.Phase == "rollback-placing")
             {
                 VerifyInventory(root, journal.OldManifest, installed: true, previous, stop: stop);
-                MoveKnownEntries(previous, root, oldInventory);
+                await MoveKnownEntriesAsync(previous, root, oldInventory, stop);
                 VerifyInventory(root, journal.OldManifest, installed: true, stop: stop);
                 await VerifySchema(root, journal.OldManifest);
                 store.Files.Publish(Path.Combine(store.JournalRoot, "candidate.json"), StrictJson.Write(restored), replace: true);
@@ -376,7 +376,7 @@ internal static partial class SetupHost
             {
                 store.Files.RequireDirectory(root);
                 CheckKnownTree(root, previous, oldInventory, remove, stop);
-                MoveKnownEntries(root, previous, oldInventory);
+                await MoveKnownEntriesAsync(root, previous, oldInventory, stop);
             }
             Save(journal = journal with { Phase = remove ? "removing" : "placing" });
             if (fixtureCheckpoint == "evacuated")
@@ -405,7 +405,7 @@ internal static partial class SetupHost
             store.Files.EnsureDirectory(root);
             VerifyInventory(root, newDigest, installed: true, staged, stop: stop);
             var replacement = ReadInventory(File.Exists(Path.Combine(staged, "runtime-manifest.json")) ? staged : root, newDigest);
-            MoveKnownEntries(staged, root, replacement);
+            await MoveKnownEntriesAsync(staged, root, replacement, stop);
             Directory.Delete(staged);
         }
         VerifyInventory(root, newDigest, installed: true, stop: stop);
@@ -430,7 +430,7 @@ internal static partial class SetupHost
         async Task VerifySchema(string path, string digest, bool upgrade = false)
         {
             var provisioner = new ProvisioningClient(path, digest);
-            if (ReadInventory(path, digest).SqliteSchema != 1) throw new SetupFailure("SQLITE_INCOMPATIBLE_RUNTIME");
+            if (ReadInventory(path, digest).SqliteSchema != 2) throw new SetupFailure("SQLITE_INCOMPATIBLE_RUNTIME");
             var selected = sqliteState.Read(registration.InstallationId) ?? throw new SetupFailure("SQLITE_RECOVERY_REQUIRED");
             if (registration.LegacyDatabase is { } source) selected.Binding.CheckSource(registration.InstallationId, source);
             var fence = schemaFence ?? throw new SetupFailure("OWNERSHIP_UNCERTAIN");
@@ -509,10 +509,10 @@ internal static partial class SetupHost
         }
         int format = manifest.RootElement.GetProperty("formatVersion").GetInt32();
         int sqliteSchema = format == 3 ? manifest.RootElement.GetProperty("sqliteSchema").GetInt32() : 0;
-        var schema = files.Where(file => sqliteSchema == 1 ? file.Key.StartsWith("prisma/sqlite/migrations/", StringComparison.Ordinal) :
+        var schema = files.Where(file => sqliteSchema is 1 or 2 ? file.Key.StartsWith("prisma/sqlite/migrations/", StringComparison.Ordinal) :
                 file.Key.StartsWith("prisma/migrations/", StringComparison.Ordinal) || file.Key is "scripts/windows-installer-schema.json" or "prisma/schema.prisma")
             .OrderBy(file => file.Key, StringComparer.Ordinal).Select(file => file.Key + "=" + file.Value.Hash).ToArray();
-        if (schema.Length == 0 || format is not (2 or 3) || (format == 3 && sqliteSchema != 1)) throw new SetupFailure("PACKAGE_INTEGRITY");
+        if (schema.Length == 0 || format is not (2 or 3) || (format == 3 && sqliteSchema is not (1 or 2))) throw new SetupFailure("PACKAGE_INTEGRITY");
         var directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string file in files.Keys)
             for (int index = file.LastIndexOf('/'); index > 0; index = file.LastIndexOf('/', index - 1))
@@ -602,15 +602,16 @@ internal static partial class SetupHost
         }
     }
 
-    private static void MoveKnownEntries(string source, string destination, MaintenanceInventory inventory)
+    private static async Task MoveKnownEntriesAsync(string source, string destination, MaintenanceInventory inventory, CancellationToken stop)
     {
         using var sourcePin = new DirectoryPins(source);
         using var targetPin = new DirectoryPins(destination);
         foreach (string name in inventory.TopLevel)
         {
             string entry = Path.Combine(source, name);
-            if (PrivateFiles.Exists(entry) && !MoveFileEx(entry, Path.Combine(destination, name), 8))
-                throw new SetupFailure("RUNTIME_PLACEMENT_FAILED");
+            stop.ThrowIfCancellationRequested();
+            if (PrivateFiles.Exists(entry))
+                await RuntimePlacement.MoveAsync(entry, Path.Combine(destination, name), stop);
         }
     }
 

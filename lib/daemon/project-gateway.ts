@@ -18,8 +18,17 @@ import {
 import { validateDaemonEnvironment, type Environment } from "../../daemon/src/config/environment.ts"
 import { DaemonClient, DaemonClientError, type DaemonFetch } from "./client.ts"
 import { parseBoundedJson } from "./request-body.ts"
+import { terminalResponseSchema } from "../contracts/terminals.ts"
+import { profileRequest, profileResponse, profileErrors } from "../contracts/run-profiles.ts"
+import { sourceRequestSchema, sourceResponseSchema, sourceErrors } from "../contracts/source-control.ts"
+import { workspacePreviewResponseSchema, scanRequestSchema, saveRequestSchema, installRequestSchema } from "../contracts/workspace-import.ts"
 
 type Operation =
+  | { kind: "workspace-install" }
+  | { kind: "run-profiles" }
+  | { kind: "source-control" }
+  | { kind: "workspace-scan" }
+  | { kind: "workspace-import" }
   | { kind: "project-list" }
   | { kind: "project-create" }
   | { kind: "project-detail"; id: string }
@@ -57,7 +66,9 @@ export async function handleProjectGateway(
 ): Promise<Response> {
   const nativePicker = operation.kind === "filesystem-select-folder"
   const nativeLaunch = operation.kind === "project-open"
-  const mutation = nativePicker || nativeLaunch || ["project-create", "project-update", "project-remove", "filesystem-validate"].includes(operation.kind)
+  const workspace = operation.kind === "run-profiles" || operation.kind === "source-control" || operation.kind === "workspace-install" || operation.kind === "workspace-scan" || operation.kind === "workspace-import"
+  const mutation = workspace || nativePicker || nativeLaunch || ["project-create", "project-update", "project-remove", "filesystem-validate"].includes(operation.kind)
+  if (workspace && (request.method !== "POST" || new URL(request.url).search || !request.headers.get("origin"))) return failure("INVALID_REQUEST", "Invalid workspace request.", 400)
   if (nativePicker || nativeLaunch) {
     const host = `${environment.DEVSTATION_WEB_HOST ?? "127.0.0.1"}:${environment.DEVSTATION_WEB_PORT ?? "7700"}`
     if (request.headers.get("host") !== host) return failure("INVALID_HOST", "The request Host is not allowed.", 400)
@@ -89,6 +100,31 @@ export async function handleProjectGateway(
       if (!id.success || !input?.success) return failure("INVALID_REQUEST", "Project quick action input is invalid.", 400)
       result = await client.openProject(id.data, input.data, request.signal)
       schema = projectActionResponseSchema
+    } else if (operation.kind === "run-profiles") {
+      const input = await parseBoundedJson(request, profileRequest)
+      if (!input?.success) return failure("PROFILE_INVALID", profileErrors.PROFILE_INVALID, 400)
+      result = await client.runProfiles(input.data, request.signal)
+      schema = profileResponse
+    } else if (operation.kind === "source-control") {
+      const input = await parseBoundedJson(request, sourceRequestSchema)
+      if (!input?.success) return failure("INVALID_REQUEST", "Invalid repository request.", 400)
+      result = await client.sourceControl(input.data, request.signal)
+      schema = sourceResponseSchema
+    } else if (operation.kind === "workspace-scan") {
+      const input = await parseBoundedJson(request, scanRequestSchema)
+      if (!input?.success) return failure("INVALID_REQUEST", "Choose a local project directory.", 400)
+      result = await client.scanWorkspace(input.data, request.signal)
+      schema = workspacePreviewResponseSchema
+    } else if (operation.kind === "workspace-install") {
+      const input = await parseBoundedJson(request, installRequestSchema)
+      if (!input?.success) return failure("INVALID_REQUEST", "Review the installation command.", 400)
+      result = await client.installDependencies(input.data, request.signal)
+      schema = terminalResponseSchema
+    } else if (operation.kind === "workspace-import") {
+      const input = await parseBoundedJson(request, saveRequestSchema)
+      if (!input?.success) return failure("INVALID_REQUEST", "Check service names, paths, commands and the number of selected services.", 400)
+      result = await client.importWorkspace(input.data, request.signal)
+      schema = projectResponseSchema
     } else if (operation.kind === "project-list") {
       if (new URL(request.url).search) return failure("INVALID_REQUEST", "Query parameters are not supported.", 400)
       result = await client.getProjects(); schema = projectListResponseSchema
@@ -128,8 +164,13 @@ export async function handleProjectGateway(
       if (error.kind === "unreachable") return failure("DAEMON_UNAVAILABLE", "The daemon is unavailable.", 503)
       if (error.kind === "invalid_response") return failure("INVALID_UPSTREAM_RESPONSE", "The daemon returned an invalid response.", 502)
       const code = error.upstreamCode ?? "DAEMON_REJECTED"
+      if (Object.hasOwn(profileErrors, code)) return failure(code, profileErrors[code as keyof typeof profileErrors], 409)
+      if (Object.hasOwn(sourceErrors, code)) return failure(code, sourceErrors[code as keyof typeof sourceErrors], 409)
+      if (code === "STALE_WORKSPACE") return failure(code, "This preview expired or the workspace changed. Rescan before importing.", 409)
+      if (code === "WORKSPACE_UNAVAILABLE") return failure(code, "Workspace unavailable. Retry or register manually.", 503)
       const status = code.endsWith("NOT_FOUND") ? 404 : ["PROJECT_ALREADY_EXISTS", "PROJECT_HAS_SERVICES", "PROJECT_HAS_TERMINALS", "PROJECT_ROOT_CHANGED"].includes(code) ? 409 : code === "DIRECTORY_NOT_ACCESSIBLE" ? 403 : code === "DESKTOP_LAUNCH_FAILED" ? 500 : 400
       const messages: Record<string, string> = {
+        INVALID_SERVICE_DIRECTORY: "Choose a working directory inside this project.",
         PROJECT_NOT_FOUND: "Project not found.",
         PROJECT_ALREADY_EXISTS: "That directory is already registered.",
         PROJECT_HAS_SERVICES: "Remove configured services before changing or removing this project.",

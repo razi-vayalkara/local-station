@@ -27,6 +27,13 @@ export function controlledEnvironment(temp) {
   }
 }
 
+export class ProcessTimeoutError extends Error {
+  constructor(executable, timeout) {
+    super(`${executable} failed (timed out after ${timeout}ms)`)
+    this.name = "ProcessTimeoutError"
+  }
+}
+
 export function run(
   executable,
   args,
@@ -112,9 +119,11 @@ export function run(
         )
       else
         reject(
-          new Error(
-            `${executable} failed (${stderrReason ?? exitSignal ?? code})`
-          )
+          stderrReason === `timed out after ${timeout}ms`
+            ? new ProcessTimeoutError(executable, timeout)
+            : new Error(
+                `${executable} failed (${stderrReason ?? exitSignal ?? code})`
+              )
         )
     })
   })

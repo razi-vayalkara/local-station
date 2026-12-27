@@ -12,6 +12,38 @@ import {
   type ProjectUpdateInput,
 } from "../contracts/projects"
 import type { z } from "zod"
+import { terminalResponseSchema } from "../contracts/terminals"
+import { profileResponse, type ProfileRequest } from "../contracts/run-profiles"
+import { sourceResponseSchema, type SourceRequest } from "../contracts/source-control"
+import { workspacePreviewResponseSchema, type WorkspaceImport, type WorkspaceApply, type InstallRequest } from "../contracts/workspace-import"
+
+export async function runProfiles(input: ProfileRequest, signal?: AbortSignal) {
+  return (await request("/api/run-profiles", profileResponse, { method: "POST", body: JSON.stringify(input), signal })).data
+}
+
+export async function sourceControl(input: SourceRequest, signal?: AbortSignal) {
+  return (await request("/api/source-control", sourceResponseSchema, { method: "POST", body: JSON.stringify(input), signal })).data
+}
+
+export async function rescanWorkspace(projectId: string) {
+  return (await request("/api/workspace-scans", workspacePreviewResponseSchema, { method: "POST", body: JSON.stringify({ projectId }) })).data
+}
+
+export async function applyWorkspace(input: WorkspaceApply) {
+  return (await request("/api/workspace-imports", projectResponseSchema, { method: "POST", body: JSON.stringify(input) })).data
+}
+
+export async function installDependencies(input: InstallRequest) {
+  return (await request("/api/workspace-installs", terminalResponseSchema, { method: "POST", body: JSON.stringify(input) })).data
+}
+
+export async function scanWorkspace(rootPath: string, signal: AbortSignal) {
+  return (await request("/api/workspace-scans", workspacePreviewResponseSchema, { method: "POST", body: JSON.stringify({ rootPath }), signal })).data
+}
+
+export async function importWorkspace(input: WorkspaceImport) {
+  return (await request("/api/workspace-imports", projectResponseSchema, { method: "POST", body: JSON.stringify(input) })).data
+}
 
 export class ProjectApiError extends Error {
   constructor(readonly code: string, message: string) { super(message); this.name = "ProjectApiError" }

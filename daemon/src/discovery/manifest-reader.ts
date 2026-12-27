@@ -72,7 +72,8 @@ export class ManifestReader {
     readonly root: string,
     readonly service: string,
     readonly check: () => void = () => {},
-    readonly signal?: AbortSignal
+    readonly signal?: AbortSignal,
+    readonly workspaceRoot = root
   ) {
     if (
       !inside(root, service) ||
@@ -199,6 +200,30 @@ export class ManifestReader {
     return info
   }
 
+  async readWorkspaceFile(name: string) {
+    this.check()
+    if (
+      !/^(?:\.env(?:\.(?:local|development(?:\.local)?|production|example|sample))?|\.tool-versions|\.sdkmanrc|Properties\/launchSettings\.json|application\.properties|(?:vite|nuxt|astro|next)\.config\.(?:js|mjs|cjs|ts|mts)|main\.go|manage\.py|main\.py|app\.py|streamlit_app\.py|Gemfile|config\/application\.rb|Makefile|pom\.xml|build\.gradle(?:\.kts)?|[\w.-]+\.[cf]sproj)$/i.test(
+        name
+      )
+    )
+      throw new Error("Unsupported workspace file.")
+    const cached = this.cache.get(
+      process.platform === "win32"
+        ? this.relative(path.join(this.service, name)).toLowerCase()
+        : this.relative(path.join(this.service, name))
+    )
+    if (cached?.file.status === "presence" && cached.content === undefined) {
+      this.cache.delete(
+        process.platform === "win32"
+          ? cached.file.path.toLowerCase()
+          : cached.file.path
+      )
+      this.files.splice(this.files.indexOf(cached.file), 1)
+    }
+    return this.inspect(this.service, name, "Workspace evidence", true)
+  }
+
   async read(
     directory: string,
     filename: string,
@@ -208,6 +233,15 @@ export class ManifestReader {
     this.check()
     if (!supported.test(filename) || (parse && !readable.test(filename)))
       throw new Error("Unsupported manifest request.")
+    return this.inspect(directory, filename, type, parse)
+  }
+
+  private async inspect(
+    directory: string,
+    filename: string,
+    type: string,
+    parse: boolean
+  ): Promise<Manifest | null> {
     const candidate = path.join(directory, filename)
     const source = this.relative(candidate)
     if (!inside(this.root, candidate) || !safeRelative(source)) return null

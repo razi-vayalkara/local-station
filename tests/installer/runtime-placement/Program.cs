@@ -1,4 +1,6 @@
 using DevStation.Launcher;
+using Microsoft.Win32.SafeHandles;
+using System.Runtime.InteropServices;
 
 static void Require(bool condition, string message)
 {
@@ -72,11 +74,58 @@ try
         Require(File.ReadAllText(source) == "candidate" && File.ReadAllText(target) == "original",
             "Collision must preserve both files.");
     }
-    Console.WriteLine("Runtime placement retry, cancellation, non-replacement and native lock verified.");
+    // Retained reinstall moves whole runtime directories, not just individual files.
+    // Hold a real directory handle without FILE_SHARE_DELETE beyond the first retry.
+    string sourceDirectory = Path.Combine(root, "runtime-source");
+    string targetDirectory = Path.Combine(root, "runtime-target");
+    Directory.CreateDirectory(sourceDirectory);
+    File.WriteAllText(Path.Combine(sourceDirectory, "payload"), "verified runtime");
+    using (var held = Native.OpenDirectoryWithoutDeleteShare(sourceDirectory))
+    {
+        Require(!held.IsInvalid, "Could not lock the runtime directory.");
+        move = RuntimePlacement.MoveAsync(sourceDirectory, targetDirectory, default);
+        await Task.Delay(250);
+        Require(!move.IsCompleted && Directory.Exists(sourceDirectory) && !Directory.Exists(targetDirectory),
+            "Locked runtime directory should remain in place while retrying.");
+    }
+    await move;
+    Require(!Directory.Exists(sourceDirectory) && File.ReadAllText(Path.Combine(targetDirectory, "payload")) == "verified runtime",
+        "Runtime directory move did not recover after the transient lock.");
+    Directory.CreateDirectory(sourceDirectory);
+    File.WriteAllText(Path.Combine(sourceDirectory, "payload"), "candidate runtime");
+    try
+    {
+        await RuntimePlacement.MoveAsync(sourceDirectory, targetDirectory, default);
+        throw new InvalidOperationException("Unexpected runtime directory overwrite.");
+    }
+    catch (RuntimePlacementFailure)
+    {
+        Require(File.ReadAllText(Path.Combine(sourceDirectory, "payload")) == "candidate runtime" &&
+            File.ReadAllText(Path.Combine(targetDirectory, "payload")) == "verified runtime",
+            "Runtime directory collision must preserve both trees.");
+    }
+    Console.WriteLine("Runtime placement retry, cancellation, non-replacement and native file/directory locks verified.");
 }
 finally
 {
     File.Delete(Path.Combine(root, "source"));
     File.Delete(Path.Combine(root, "target"));
+    foreach (string name in new[] { "runtime-source", "runtime-target" })
+    {
+        string directory = Path.Combine(root, name);
+        if (!Directory.Exists(directory)) continue;
+        File.Delete(Path.Combine(directory, "payload"));
+        Directory.Delete(directory);
+    }
     Directory.Delete(root);
+}
+
+internal static class Native
+{
+    internal static SafeFileHandle OpenDirectoryWithoutDeleteShare(string path) =>
+        CreateFileW(path, 0x80000000, 3, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(string path, uint access, uint share, IntPtr security,
+        uint disposition, uint flags, IntPtr template);
 }
