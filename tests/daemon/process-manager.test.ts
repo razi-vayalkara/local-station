@@ -2204,7 +2204,14 @@ test("forced daemon controller death closes preparation jobs via the control pip
     if (controller.exitCode === null && controller.signalCode === null)
       controller.kill()
     await closed
-    await rm(root, { recursive: true, force: true })
+    // Windows may release the fixture's working directory just after job exit.
+    // Retry cleanup only; the process, listener and marker assertions stay strict.
+    await rm(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 8,
+      retryDelay: 50,
+    })
   }
 })
 
