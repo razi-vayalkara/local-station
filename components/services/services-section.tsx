@@ -85,24 +85,24 @@ function ServiceRow({
       data-service-id={service.id}
       className="flex min-w-0 flex-wrap items-center justify-between gap-x-5 gap-y-2 px-5 py-3"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+      <div className="flex min-w-0 flex-1 basis-44 items-center gap-3">
         <Icon
           className="size-4 shrink-0 text-muted-foreground"
           aria-hidden="true"
         />
         <div className="min-w-0 flex-1">
-          <h3 className="font-medium break-words">
-            <Link
-              className="hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
-              href={`/projects/${service.projectId}/services/${service.id}`}
-            >
-              {service.name}
-            </Link>
-          </h3>
-          <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-            <span>{presentation.label}</span>
+          <div className="flex flex-wrap items-center gap-x-2">
+            <h3 className="min-w-0 font-medium wrap-anywhere">
+              <Link
+                className="hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+                href={`/projects/${service.projectId}/services/${service.id}`}
+              >
+                {service.name}
+              </Link>
+            </h3>
             <ServiceBranch projectId={service.projectId} serviceId={service.id} />
-          </p>
+          </div>
+          <p className="text-xs text-muted-foreground">{presentation.label}</p>
         </div>
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">

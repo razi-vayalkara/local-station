@@ -1558,7 +1558,7 @@ async function verifyBrowser() {
     await setViewport(1280, 800)
     await press("Create Project", management)
     await key("Enter", 13)
-    await see("On start · feature/dashboard", "body")
+    await see("Dashboard", "[data-service-id]")
     assert.equal(
       database.prepare("SELECT COUNT(*) FROM Project").pluck().get(),
       1
@@ -1572,11 +1572,82 @@ async function verifyBrowser() {
     await delay(300)
     await capture("05-run-profile")
     await key("Escape", 27)
-    await evaluate(
-      "document.querySelector('[aria-label=\"Source Control\"]').scrollIntoView()"
-    )
-    await delay(300)
-    await capture("06-repositories")
+    // A second service shares the root. The nested repository has no service.
+    database.prepare(
+      'INSERT INTO "Service" ("id","projectId","name","category","workingDirectory","executable","updatedAt") VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)'
+    ).run(randomUUID(), database.prepare("SELECT id FROM Project").pluck().get(),
+      "Dashboard worker", "WORKER", first, "node")
+    await command("Page.reload", { ignoreCache: true })
+    const projectGit = "Project Source Control"
+    const serviceGit = "Source Control for Dashboard"
+    const dialog = '[role="dialog"]'
+    const source = '[aria-label="Source Control"]'
+    async function openGit(label, count) {
+      await press(label)
+      await see(label === projectGit ? "All project repositories" : "Working tree for Dashboard", dialog)
+      await waitFor(() => evaluate(`!${control("Refresh", dialog)}.disabled &&
+        document.querySelectorAll('[aria-label="Source Control"] article').length === ${count} &&
+        document.querySelector('[role=dialog]').contains(document.activeElement)`), label + " ready")
+      await delay(180)
+      assert.ok(await evaluate(`(() => {
+        const modal = document.querySelector('[role=dialog]')
+        const bounds = modal.getBoundingClientRect()
+        const list = modal.querySelector('section')
+        return bounds.top >= 0 && bounds.bottom <= innerHeight && bounds.left >= 0 &&
+          bounds.right <= innerWidth && modal.scrollWidth <= modal.clientWidth &&
+          list.scrollWidth <= list.clientWidth &&
+          (list.scrollHeight <= list.clientHeight || getComputedStyle(list).overflowY === 'auto')
+      })()`))
+    }
+    async function closeGit(label) {
+      await key("Escape", 27)
+      await waitFor(() => evaluate(`!document.querySelector('[role=dialog]') &&
+        document.activeElement === ${control(label)}`), "Focus returns to " + label)
+    }
+    await waitFor(() => evaluate(`document.querySelectorAll('[data-service-id]').length === 2 &&
+      [...document.querySelectorAll('[data-service-id]')].every(row =>
+        row.innerText.includes('main') && !row.innerText.includes('feature/dashboard') &&
+        row.querySelector('button[aria-label^="Source Control for "]'))`), "actual branches")
+    for (const width of [1280, 390]) {
+      await setViewport(width, width === 1280 ? 800 : 844)
+      assert.ok(await evaluate(`!document.querySelector('main [aria-label="Source Control"]') &&
+        [...document.querySelectorAll('[data-service-id]')].every(row => row.scrollWidth <= row.clientWidth)`))
+      await evaluate("document.querySelector('[data-service-id]').scrollIntoView({block:'center'})")
+      await command("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: 4 })
+      await key("Tab", 9)
+      await delay(200)
+      await capture("16-project-page-" + width)
+      await openGit(serviceGit, 1)
+      await see("Shared working tree", source)
+      await see("Dashboard worker", source)
+      await see("On start · feature/dashboard", source)
+      await see("Checked out · main", source)
+      assert.ok(await evaluate(control("Switch branch", source) + ".disabled"))
+      await capture("17-service-git-" + width)
+      await closeGit(serviceGit)
+      await openGit(projectGit, 2)
+      await capture("18-project-git-" + width)
+      if (width === 390) {
+        await setViewport(390, 500)
+        await key("Tab", 9)
+        await waitFor(
+          () => evaluate(`(() => {
+            const modal = document.querySelector('[role=dialog]')
+            const list = modal.querySelector('section')
+            list.scrollTop = list.scrollHeight
+            return modal.contains(document.activeElement) && list.scrollTop > 0 &&
+              modal.getBoundingClientRect().bottom <= innerHeight &&
+              list.lastElementChild.getBoundingClientRect().bottom <= innerHeight
+          })()`),
+          "Last repository reachable after viewport resize"
+        )
+        await capture("20-project-scroll")
+      }
+      await closeGit(projectGit)
+    }
+    await setViewport(1280, 800)
+    await openGit(projectGit, 2)
+    await press("Refresh", dialog)
     const branchLabel = "Local branch for " + serviceChild
     await press(branchLabel)
     await fill('[role="combobox"][aria-label^="Search local branch"]', "dashboard")
@@ -1619,10 +1690,21 @@ async function verifyBrowser() {
     await setViewport(1280, 800)
     await press("Save preference", '[aria-label="Source Control"] article:last-of-type')
     await waitFor(() => evaluate("document.querySelectorAll('[aria-label=\"Source Control\"] article').length === 2 && [...document.querySelectorAll('[aria-label=\"Source Control\"] article')].every(row => row.innerText.includes('On start · feature/dashboard'))"),"independent branch choices")
+    const nested = source + " article:last-of-type"
+    await press("Switch branch", nested)
+    await see("Switch the entire working tree", '[role="alertdialog"]')
+    await press("Cancel", '[role="alertdialog"]')
+    await see("Checked out · main", nested)
+    await press("Switch branch", nested)
+    await press("Continue", '[role="alertdialog"]')
+    await see("Checked out · feature/dashboard", nested)
+    await see("Checked out · main", source + " article:first-of-type")
     await command("Page.reload", { ignoreCache: true })
-    await see("On start · feature/dashboard", "main")
-    await evaluate("document.querySelector('[aria-label=\"Source Control\"]').scrollIntoView()")
+    await openGit(projectGit, 2)
+    await see("On start · feature/dashboard", nested)
+    await see("Checked out · feature/dashboard", nested)
     await capture("13-saved-branches")
+    await closeGit(projectGit)
     await see("Rescan Project", "body")
     pkg.scripts.test = "node test.js"
     await writeFile(manifest, JSON.stringify(pkg))
@@ -1653,6 +1735,15 @@ async function verifyBrowser() {
       () => evaluate("!document.querySelector('[role=dialog]')"),
       "move closed"
     )
+    await command("Page.reload", { ignoreCache: true })
+    await openGit(projectGit, 0)
+    await see("No Git working trees found.", source)
+    await capture("21-no-git-project")
+    await closeGit(projectGit)
+    await openGit(serviceGit, 0)
+    await see("No Git working tree found for this service.", source)
+    await capture("19-no-git")
+    await closeGit(serviceGit)
     await press("Remove Project")
     await fill("#remove-keyword", "remove")
     assert.ok(
