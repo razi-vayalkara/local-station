@@ -149,10 +149,7 @@ export function ReleaseNotes() {
 
   return (
     <>
-      <ApplicationUpdateDialog
-        blocked={installation.isPending || open}
-        showNotes={select}
-      />
+      <ApplicationUpdateDialog blocked={installation.isPending || open} />
       <Dialog
         open={open}
         onOpenChange={(next) => (next ? select(version ?? "") : close())}

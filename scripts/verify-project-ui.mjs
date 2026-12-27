@@ -1468,13 +1468,24 @@ async function verifyBrowser() {
     await navigate("/projects")
     if (releaseUpdate) {
       await see("Local Station 0.1.5 is available", dialog)
-      await capture("30-update-link")
-      await press("Release Notes", dialog)
+      await see("running 0.1.4", dialog)
+      assert.doesNotMatch(await evaluate("document.querySelector('[role=dialog]').innerText"), /release notes|what['’]s new/i)
+      const actions = await evaluate(`[...document.querySelectorAll('[role=dialog] :is(button,a)')]
+        .map(el => [el.getAttribute('aria-label') || el.textContent.trim(), el.getAttribute('href')])`)
+      const releases = "https://github.com/razi-vayalkara/local-station/releases"
+      assert.deepEqual(actions, [
+        ["SHA-256 checksum on GitHub", releases + "/tag/v0.1.5"],
+        ["Later", null],
+        ["Download installer", releases + "/download/v0.1.5/LocalStation-Setup-x64.exe"],
+      ])
+      assert.equal([...requests.values()].some(({ url }) => url.includes("/api/release-notes?history=1")), false)
+      await capture("35-update-available")
+      await press("Later", dialog)
+      await waitFor(() => evaluate("!document.querySelector('[role=dialog]')"), "Later closes update")
+      await press("Release Notes")
       await see("Installed · Local Station v0.1.4", dialog)
-      await see("v0.1.5", '[aria-label="Release version"]')
-      await see("Published", dialog)
       await verifyBrowserTraffic()
-      console.log("Update link selected the offered version separately from the installed version")
+      console.log("Update offered only checksum, Later and installer actions. Sidebar notes remained available.")
       return
     }
     await see("What's new in v0.1.5", dialog)

@@ -11,7 +11,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { ApplicationUpdate } from "@/lib/application-update"
 
-export function ApplicationUpdateDialog({blocked, showNotes}: {blocked: boolean; showNotes: (version:string)=>void}) {
+export function ApplicationUpdateDialog({ blocked }: { blocked: boolean }) {
   const [dismissedVersion, setDismissedVersion] = useState<string>()
   const { data: update } = useQuery({
     queryKey: ["application-update"],
@@ -56,15 +56,11 @@ export function ApplicationUpdateDialog({blocked, showNotes}: {blocked: boolean;
         <DialogHeader>
           <DialogTitle>Local Station {update.version} is available</DialogTitle>
           <DialogDescription>
-            You’re running {update.currentVersion}. See the{" "}
-            <a href={update.releaseUrl} target="_blank" rel="noopener noreferrer">release notes and checksum</a>
+            You’re running {update.currentVersion}. Verify the{" "}
+            <a href={update.releaseUrl} target="_blank" rel="noopener noreferrer">SHA-256 checksum on GitHub</a>
             {" "}before running the Windows installer.
           </DialogDescription>
         </DialogHeader>
-        <Button variant="outline" onClick={() => {
-          setDismissedVersion(update.version)
-          showNotes(update.version)
-        }}>Release Notes</Button>
         <DialogFooter>
           <DialogClose asChild>
             <Button type="button" variant="outline">Later</Button>
