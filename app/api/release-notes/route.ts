@@ -1,6 +1,5 @@
-import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-import { parseReleaseNotes } from "@/lib/release-notes"
+import { readReleaseNotes } from "@/lib/release-notes"
 import {
   publishedNotes,
   releaseHistoryUrl,
@@ -12,9 +11,10 @@ export async function GET(request: Request) {
   const headers = { "Cache-Control": "no-store" }
   const params = new URL(request.url).searchParams
   if (params.has("bundled")) {
-    const markdown = await readFile(join(process.cwd(), "RELEASE_NOTES.md"), "utf8")
-      .catch(() => "")
-    const bundled = parseReleaseNotes(markdown, current.version)
+    const bundled = await readReleaseNotes(
+      join(process.cwd(), "release-notes"),
+      current.version
+    )
     return Response.json({ ...current, bundled }, { headers })
   }
   if (!params.has("history"))

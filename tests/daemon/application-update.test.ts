@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { parseReleaseNotes } from "../../lib/release-notes"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { readReleaseNotes } from "../../lib/release-notes"
 
 import { GET as notes } from "../../app/api/release-notes/route"
 import { installedRelease, publishedNotes, releaseHistoryUrl } from "../../lib/application-update"
@@ -74,15 +77,25 @@ test("history ignores drafts, unsafe tags, asset URLs and alternate hosts", asyn
   assert.deepEqual(await (await notes(request)).json(), {offline:true,releases:[]})
 })
 
-test("local notes isolate version sections and ignore newer or invalid entries", () => {
-  const markdown = [
-    "# Release notes", "## v0.1.10", "Future", "## v0.1.9", "### Features", "",
-    "- Current", "## vbad", "Invalid", "## v0.1.8", "Older", "## v0.1.7", "",
-  ].join("\r\n")
-  assert.deepEqual(parseReleaseNotes(markdown, "0.1.9"), {
-    "0.1.9": "### Features\n\n- Current",
-    "0.1.8": "Older",
-  })
+test("discovers only eligible Markdown files in descending version order", async (context) => {
+  const dir = await mkdtemp(join(tmpdir(), "local-station-notes-"))
+  context.after(() => rm(dir, { recursive: true, force: true }))
+  await mkdir(join(dir, "0.1.7.md"))
+  for (const [file, text] of Object.entries({
+    "0.1.11.md": "Future",
+    "0.1.10.md": "## Features\r\n\r\n- Current",
+    "0.1.10-rc.1.md": "Candidate",
+    "0.1.9.md": "Older",
+    "0.1.8.md": "  ",
+    "0.1.6.txt": "Wrong extension",
+    "README.md": "Other",
+    "v0.1.4.md": "Invalid",
+  })) await writeFile(join(dir, file), text)
+
+  const notes = await readReleaseNotes(dir, "0.1.10")
+  assert.deepEqual(Object.keys(notes), ["0.1.10", "0.1.10-rc.1", "0.1.9"])
+  assert.equal(notes["0.1.10"], "## Features\n\n- Current")
+  assert.deepEqual(await readReleaseNotes(join(dir, "missing"), "0.1.10"), {})
 })
 
 test("bundled release notes work offline without changing the installation receipt", async (context) => {

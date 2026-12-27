@@ -1491,7 +1491,7 @@ async function verifyBrowser() {
     await see("What's new in v0.1.6", dialog)
     await see("Included with Local Station", dialog)
     await see("Choose Full Stack", dialog)
-    await capture("37-markdown-whats-new")
+    await capture("39-release-file-v016")
     await press("Done", dialog)
     await waitFor(() => evaluate("localStorage.getItem('local-station.whats-new.v0.1.6') === '1'"), "Version dismissed")
     await navigate("/settings")
@@ -1520,6 +1520,9 @@ async function verifyBrowser() {
       "Bundled v0.1.5 notes"
     )
     await see("Review discovered services", dialog)
+    await see("Included with Local Station", dialog)
+    await waitFor(() => evaluate("!document.querySelector('[role=listbox]')"), "Version menu closed")
+    await capture("40-release-file-v015")
     await key("Escape", 27)
     await verifyBrowserTraffic()
     console.log("Version-specific upgrade, dismissal across navigation and manual release history passed")

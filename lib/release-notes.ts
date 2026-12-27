@@ -1,19 +1,30 @@
+import { readdir, readFile } from "node:fs/promises"
+import { join } from "node:path"
 import { compareWindowsReleaseVersions } from "../scripts/windows-release-version.mjs"
 
-export function parseReleaseNotes(markdown: string, installed: string) {
-  const notes: Record<string, string> = {}
-  const sections = markdown.replace(/\r\n?/g, "\n").split(/^##[ \t]+/m)
-  for (const section of sections.slice(1)) {
-    const [heading, ...lines] = section.split("\n")
-    const version = heading.trim().match(/^v(\S+)$/)?.[1]
-    const body = lines.join("\n").trim()
-    if (!version || !body) continue
+export async function releaseNoteVersions(directory: string, installed: string) {
+  const versions: string[] = []
+  for (const file of await readdir(directory, { withFileTypes: true })) {
+    if (!file.isFile() || !file.name.endsWith(".md")) continue
+    const version = file.name.slice(0, -3)
     try {
       if (compareWindowsReleaseVersions(version, installed) <= 0)
-        notes[version] ??= body
+        versions.push(version)
     } catch {
-      // Skip unsupported headings without losing other versions.
+      // Ignore non-version files such as README.md.
     }
+  }
+  return versions.sort((a, b) => compareWindowsReleaseVersions(b, a))
+}
+
+export async function readReleaseNotes(directory: string, installed: string) {
+  const notes: Record<string, string> = {}
+  const versions = await releaseNoteVersions(directory, installed).catch(() => [])
+  for (const version of versions) {
+    const text = await readFile(join(directory, version + ".md"), "utf8")
+      .catch(() => "")
+    const body = text.replace(/\r\n?/g, "\n").trim()
+    if (body) notes[version] = body
   }
   return notes
 }
