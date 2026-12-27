@@ -3,6 +3,7 @@ import {
   mkdir,
   mkdtemp,
   realpath,
+  readFile,
   rm,
   symlink,
   writeFile,
@@ -50,6 +51,18 @@ test(
     )
   }
 )
+
+test("Install checks ownership after consent without prompting again", async () => {
+  const wizard = await readFile(new URL("../../windows/installer/InstallationWizard.iss", import.meta.url), "utf8")
+  const ready = wizard.slice(wizard.indexOf("else if PageID = wpReady"), wizard.indexOf("function PrepareToInstall"))
+  const prepare = wizard.slice(wizard.indexOf("function PrepareToInstall"), wizard.indexOf("procedure CurStepChanged"))
+  assert.match(ready, /AllowedLocation\(WizardDirValue\)/)
+  assert.doesNotMatch(ready + prepare, /AuthorizeMaintenance\(|MsgBox\(/)
+  assert.doesNotMatch(ready, /maint-preview|maint-replace/)
+  assert.match(prepare, /ExtractTemporaryFile[\s\S]*maint-preview[\s\S]*MaintenanceConfirmation = '' then Exit[\s\S]*maint-replace[\s\S]*JsonQuote\(MaintenanceConfirmation\)/)
+  assert.match(wizard, /AuthorizeMaintenance\(WizardDirValue, 'restore the previous version'/)
+  assert.match(wizard, /AuthorizeMaintenance\(Destination, 'uninstall'/)
+})
 
 test("installer cleanup waits for archive work after a bridge failure", async () => {
   const primary = new Error("Injected MSBuild failure")

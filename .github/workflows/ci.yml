@@ -582,7 +582,7 @@ jobs:
         include:
           - { label: fresh and publication, profile: fresh, minutes: 40, upgrade: false }
           - { label: compatible upgrade, profile: compatible, minutes: 40, upgrade: true }
-          - { label: retention and rollback, profile: recovery, minutes: 49, upgrade: true }
+          - { label: automatic shutdown with retention and rollback, profile: recovery, minutes: 49, upgrade: true }
           - { label: maintenance consent, profile: consent, minutes: 38, upgrade: false }
           - { label: legacy migration (PostgreSQL 17), profile: legacy, major: "17", minutes: 20, upgrade: false }
           - { label: legacy migration (PostgreSQL 18), profile: legacy, major: "18", minutes: 20, upgrade: false }

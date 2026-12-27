@@ -62,7 +62,7 @@ Open **Release Notes** in the navigation rail on any page to read published note
 
 After a successful upgrade, Setup records the previous and new versions for the installation. The launcher checks the receipt against the active build. The first launch shows **What's new** until dismissed in that browser profile. New installations, repairs without an upgrade, rollbacks and unknown transitions do not create a new announcement. Clearing browser storage can reset dismissal.
 
-Download and verify the latest installer, then run it under the same Windows account as your existing installation. Select the upgrade option and review any running workloads before confirming. Your projects, SQLite data and encrypted settings are kept. Back up important data beforehand. Existing DevStation installations may retain their original shortcut and Apps & Features display names.
+Download and verify the latest installer, then run it under the same Windows account as your existing installation. Save your work and select Upgrade. You can cancel before choosing Install. Once you start installation, Setup automatically stops managed services, preparation jobs, terminals and the owned runtime. If it cannot verify ownership or clean shutdown, it blocks replacement. Your projects, SQLite data and encrypted settings are kept. Back up important data beforehand. Existing DevStation installations may retain their original shortcut and Apps & Features display names.
 
 ## Privacy, security and removal
 

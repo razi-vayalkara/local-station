@@ -237,6 +237,7 @@ internal static partial class SetupHost
             throw new SetupFailure("INSTALLATION_RECOVERY_REQUIRED");
         }
 
+        if (replace && !rollback) ReportPackageProgress(7);
         var running = instances.Read();
         if (running is not null)
         {
@@ -247,9 +248,11 @@ internal static partial class SetupHost
                 throw new SetupFailure(remove ? "MAINTENANCE_UNAVAILABLE" : "WORKLOAD_CHANGED");
         }
         else if (confirmation != "idle") return RejectConfirmation("launcher-stopped");
+        if (replace && !rollback) ReportPackageProgress(8);
         using var launcherLease = await MaintenanceWriterFence.AcquireAsync(store, config, identity, setupLock, stop,
             requireCleanShutdown: running is not null);
         schemaFence = launcherLease;
+        if (replace && !rollback) ReportPackageProgress(8, 100);
         long shutdownMilliseconds = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
         object RejectConfirmation(string reason)

@@ -34,7 +34,7 @@ bool ParseProgress(const std::string& line, DWORD& phase, DWORD& percent) {
     const char* begin = line.data();
     const char* end = begin + line.size() - 1; // Exclude LF.
     const auto stage = std::from_chars(begin + 1, end, phase);
-    if (stage.ec != std::errc{} || stage.ptr == end || *stage.ptr != ':' || phase < 1 || phase > 6) return false;
+    if (stage.ec != std::errc{} || stage.ptr == end || *stage.ptr != ':' || phase < 1 || phase > 8) return false;
     const auto value = std::from_chars(stage.ptr + 1, end, percent);
     return value.ec == std::errc{} && value.ptr == end && percent <= 100;
 }
