@@ -23,6 +23,8 @@ import { ApplicationUpdateDialog } from "./application-update-dialog"
 
 const releases = "https://github.com/razi-vayalkara/local-station/releases"
 const bundled: Record<string, string> = {
+  "0.1.6":
+    "Manage Git branches from a project or service, and use the new Full Stack category for apps that combine frontend and backend code.\n\nSetup now stops managed services and sessions automatically during upgrades. Open Release Notes in the sidebar to revisit what changed.",
   "0.1.5":
     "Review discovered services before importing a workspace. Rescan a project to review changes, manage branches across repositories and start services together using run profiles.",
 }

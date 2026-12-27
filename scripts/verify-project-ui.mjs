@@ -1359,7 +1359,7 @@ async function verifyBrowser() {
           "--port",
           app.port,
         ],
-    { ...env, ...(releaseUpdate ? {DEVSTATION_INSTALLED_VERSION: "0.1.4"} : releaseNotesOnly ? {DEVSTATION_INSTALLED_VERSION: "0.1.5", DEVSTATION_UPGRADED_FROM: "0.1.4"} : {}), NODE_ENV: nextMode === "dev" ? "development" : "production" }
+    { ...env, ...(releaseUpdate ? {DEVSTATION_INSTALLED_VERSION: "0.1.4"} : releaseNotesOnly ? {DEVSTATION_INSTALLED_VERSION: "0.1.6", DEVSTATION_UPGRADED_FROM: "0.1.5"} : {}), NODE_ENV: nextMode === "dev" ? "development" : "production" }
   )
   const status = () => json(new URL("/api/daemon/status", app))
   await waitFor(
@@ -1488,16 +1488,17 @@ async function verifyBrowser() {
       console.log("Update offered only checksum, Later and installer actions. Sidebar notes remained available.")
       return
     }
-    await see("What's new in v0.1.5", dialog)
-    await waitFor(() => evaluate(`/Published|GitHub is unavailable/.test(document.querySelector('[role=dialog]').innerText)`), "Release history loaded")
-    await capture("26-whats-new")
+    await see("What's new in v0.1.6", dialog)
+    await waitFor(() => evaluate(`/Published|Included release summary|GitHub is unavailable/.test(document.querySelector('[role=dialog]').innerText)`), "Release history loaded")
+    await see("Full Stack", dialog)
+    await capture("36-whats-new-v016")
     await press("Done", dialog)
-    await waitFor(() => evaluate("localStorage.getItem('local-station.whats-new.v0.1.5') === '1'"), "Version dismissed")
+    await waitFor(() => evaluate("localStorage.getItem('local-station.whats-new.v0.1.6') === '1'"), "Version dismissed")
     await navigate("/settings")
     await see("Appearance and presentation")
     await waitFor(() => evaluate("document.querySelector('button[aria-label=\"Release Notes\"]') !== null"), "Global release notes")
     await delay(650)
-    assert.equal(await evaluate("document.body.innerText.includes(\"What's new in v0.1.5\")"), false)
+    assert.equal(await evaluate("document.body.innerText.includes(\"What's new in v0.1.6\")"), false)
     const point = await evaluate(`(() => {
       const box = ${control("Release Notes")}.getBoundingClientRect()
       return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
@@ -1507,11 +1508,11 @@ async function verifyBrowser() {
     await delay(200)
     await capture("27-release-menu")
     await press("Release Notes")
-    await see("Installed · Local Station v0.1.5", dialog)
-    await waitFor(() => evaluate(`/Published|GitHub is unavailable/.test(document.querySelector('[role=dialog]').innerText)`), "Manual history")
+    await see("Installed · Local Station v0.1.6", dialog)
+    await waitFor(() => evaluate(`/Published|Included release summary|GitHub is unavailable/.test(document.querySelector('[role=dialog]').innerText)`), "Manual history")
     await capture("28-release-history")
     await press("Release version", dialog)
-    await see("v0.1.5", '[role="listbox"]')
+    await see("v0.1.6", '[role="listbox"]')
     await delay(250)
     await capture("29-release-versions")
     await key("Escape", 27)
