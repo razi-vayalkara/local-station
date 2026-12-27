@@ -27,6 +27,7 @@ const nextMode = process.env.DEVSTATION_NEXT_MODE === "dev" ? "dev" : "start"
 const headed = process.argv.includes("--headed")
 const releaseUpdate = process.argv.includes("--release-update")
 const releaseNotesOnly = releaseUpdate || process.argv.includes("--release-notes")
+const profileLayoutOnly = process.argv.includes("--profile-layout")
 const smartServiceOnly = process.argv.includes("--smart-service")
 const token = randomBytes(32).toString("base64url")
 const children = new Set()
@@ -1341,7 +1342,7 @@ async function verifyBrowser() {
   daemon = startDaemon()
   start(
     process.execPath,
-    nextMode === "dev" || smartServiceOnly || releaseNotesOnly
+    nextMode === "dev" || smartServiceOnly || releaseNotesOnly || profileLayoutOnly
       ? [
           "--experimental-transform-types",
           "scripts/web-server.mjs",
@@ -1462,6 +1463,69 @@ async function verifyBrowser() {
   for (const domain of ["Page", "Runtime", "Network"])
     await command(domain + ".enable")
   console.log("Browser:", (await command("Browser.getVersion")).product)
+  if (profileLayoutOnly) {
+    const create = async (path, body) => {
+      const response = await fetch(new URL(path, app), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-DevStation-CSRF": "1" },
+        body: JSON.stringify(body),
+      })
+      assert.equal(response.status, 201)
+      return (await response.json()).data
+    }
+    const project = await create("/api/projects", { name: "Upgrade Lab Demo", rootPath: first })
+    await create("/api/projects/" + project.id + "/services", {
+      name: "Demo HTTP service", category: "BACKEND", workingDirectory: first,
+      executable: "node", arguments: ["server.cjs"], configuredPort: 41865,
+      portStrategy: "ENVIRONMENT_VARIABLE", portEnvironmentVariable: "PORT",
+    })
+    await setViewport(1280, 800)
+    await navigate("/projects/" + project.id)
+    await see("Demo HTTP service", "[data-service-id]")
+    await press("New run profile")
+    const dialog = '[role="dialog"]'
+    const environment = dialog + ' [aria-label="Environment"]'
+    const portInput = dialog + ' input[type="number"]'
+    await see("Port override", dialog)
+    await fill(dialog + " input:not([type])", "Demo profile")
+    for (const [width, height] of [[1280,800], [390,844], [320,680]]) {
+      await setViewport(width, height)
+      await delay(300)
+      await capture("42-profile-aligned-" + width)
+      const layout = await evaluate(`(() => {
+        const dialog = document.querySelector('[role="dialog"]')
+        const [env, port] = [${selector(environment)}, ${selector(portInput)}]
+        const rect = element => element.getBoundingClientRect().toJSON()
+        return { env: rect(env), port: rect(port), overflow: dialog.scrollWidth - dialog.clientWidth }
+      })()`)
+      const { env, port, overflow } = layout
+      assert.equal(overflow, 0)
+      assert.equal(env.height, port.height)
+      assert.ok(Math.abs(env.width - port.width) <= 1)
+      if (width >= 390) {
+        assert.equal(env.top, port.top)
+        assert.ok(env.right < port.left)
+      } else {
+        assert.equal(env.left, port.left)
+        assert.ok(env.bottom < port.top)
+      }
+      console.log(width, "Environment and port bounds", env.top, port.top, env.height, port.height)
+    }
+    await setViewport(1280, 800)
+    await click(selector(environment), "Step environment")
+    await click("[...document.querySelectorAll('[role=option]')].find(el => el.textContent.trim() === 'Testing')", "Testing")
+    await fill(portInput, "41866")
+    await press("Save profile", dialog)
+    await waitFor(() => evaluate("!document.querySelector('[role=dialog]')"), "Profile saved")
+    await navigate("/projects/" + project.id)
+    await press("Run profile", "main")
+    await click("[...document.querySelectorAll('[role=option]')].find(el => el.textContent.trim() === 'Demo profile')", "Saved profile")
+    await press("Edit run profile")
+    await see("Testing", environment)
+    assert.equal(await evaluate(selector(portInput) + ".value"), "41866")
+    await verifyBrowserTraffic()
+    return
+  }
   if (releaseNotesOnly) {
     const dialog = '[role="dialog"]'
     await setViewport(1280, 800)

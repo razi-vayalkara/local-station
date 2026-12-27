@@ -148,7 +148,7 @@ function ProfileEditor({
             className="grid min-w-0 gap-3 rounded-lg border p-3"
           >
             <div className="flex items-center gap-1">
-              <strong className="mr-auto break-all">
+              <strong className="mr-auto min-w-0 wrap-anywhere">
                 {i + 1}. {service.name}
               </strong>
               <Button
@@ -170,8 +170,8 @@ function ProfileEditor({
                 <ArrowDown />
               </Button>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="grid gap-1">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-3">
+              <label className="grid min-w-0 gap-1">
                 Environment
                 <Choice
                   label="Environment"
@@ -185,7 +185,7 @@ function ProfileEditor({
                   }
                 />
               </label>
-              <label>
+              <label className="grid min-w-0 gap-1">
                 Port override
                 <Input
                   type="number"
