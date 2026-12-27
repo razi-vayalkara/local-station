@@ -37,8 +37,8 @@ export async function installDependencies(input: InstallRequest) {
   return (await request("/api/workspace-installs", terminalResponseSchema, { method: "POST", body: JSON.stringify(input) })).data
 }
 
-export async function scanWorkspace(rootPath: string, signal: AbortSignal,moveFrom?:string) {
-  return (await request("/api/workspace-scans", workspacePreviewResponseSchema, { method: "POST", body: JSON.stringify({ rootPath,moveFrom }), signal })).data
+export async function scanWorkspace(rootPath: string, signal: AbortSignal, moveFrom?: string) {
+  return (await request("/api/workspace-scans", workspacePreviewResponseSchema, { method: "POST", body: JSON.stringify({ rootPath, moveFrom }), signal })).data
 }
 
 export async function importWorkspace(input: WorkspaceImport) {
@@ -81,7 +81,7 @@ export async function fetchProjects(signal?: AbortSignal) { return (await reques
 export async function fetchProject(id: string, signal?: AbortSignal) { return (await request(`/api/projects/${encodeURIComponent(id)}`, projectResponseSchema, { signal })).data }
 export async function createProject(input: ProjectCreateInput) { return (await request("/api/projects", projectResponseSchema, { method: "POST", body: JSON.stringify(input) })).data }
 export async function updateProject(id: string, input: ProjectUpdateInput) { return (await request(`/api/projects/${encodeURIComponent(id)}`, projectResponseSchema, { method: "PATCH", body: JSON.stringify(input) })).data }
-export async function removeProject(id: string,confirmation:{keyword:string;serviceCount:number;rootPath:string}) { return (await request(`/api/projects/${encodeURIComponent(id)}`, projectRemovalResponseSchema, { method: "DELETE", body: JSON.stringify(confirmation) })).data }
+export async function removeProject(id: string, confirmation: { keyword: string; serviceCount: number; rootPath: string }) { return (await request(`/api/projects/${encodeURIComponent(id)}`, projectRemovalResponseSchema, { method: "DELETE", body: JSON.stringify(confirmation) })).data }
 export async function fetchRoots(signal?: AbortSignal) { return (await request("/api/filesystem/roots", filesystemRootsResponseSchema, { signal })).data.roots }
 export async function fetchDirectories(path: string, signal?: AbortSignal) { const query = new URLSearchParams({ path, limit: "200" }); return (await request(`/api/filesystem/directories?${query}`, directoryListingResponseSchema, { signal })).data }
 export async function validateDirectory(path: string) { return (await request("/api/filesystem/validate", directoryValidationResponseSchema, { method: "POST", body: JSON.stringify({ path }) })).data }

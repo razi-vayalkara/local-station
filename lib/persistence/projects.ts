@@ -78,7 +78,7 @@ export async function updateProject(
   if (input.rootPath && input.rootPath !== existing.rootPath && existing._count.services > 0) {
     throw new ProjectPersistenceError(
       "PROJECT_HAS_SERVICES",
-      "The project directory cannot change while services are configured."
+      "Review the new directory and confirm the service changes."
     )
   }
   const data: Prisma.ProjectUpdateInput = {}
@@ -86,7 +86,16 @@ export async function updateProject(
   if (input.description !== undefined) data.description = input.description
   if (input.rootPath !== undefined) Object.assign(data, normalizeWindowsProjectPath(input.rootPath))
   try {
-    return await database.project.update({ where: { id: projectId }, data, select: projectSelection })
+    return await database.project.update({
+      where: {
+        id: projectId,
+        ...(input.rootPath && input.rootPath !== existing.rootPath
+          ? { services: { none: {} }, workspaceImport: null, runProfiles: { none: {} } }
+          : {}),
+      },
+      data,
+      select: projectSelection,
+    })
   } catch (error) {
     if (isPrismaCode(error, "P2002")) {
       throw new ProjectPersistenceError("PROJECT_ALREADY_EXISTS", "That directory is already registered.")
@@ -111,7 +120,7 @@ export async function removeProject(
     if (existing._count.services > 0) {
       throw new ProjectPersistenceError(
         "PROJECT_HAS_SERVICES",
-        "Remove configured services before removing this project registration."
+        "Review service shutdown and confirm removal."
       )
     }
     await transaction.project.delete({ where: { id: projectId } })

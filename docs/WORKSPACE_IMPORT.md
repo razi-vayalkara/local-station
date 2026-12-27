@@ -3,9 +3,9 @@
 ## Review the folder
 
 1. Choose **Add Existing Project** and select the parent folder. For example, select Gold Store once if it contains admin, backend, mobile and documentation directories. Check the absolute path and project name before saving.
-2. In **Workspace preview**, check the repositories, applications and proposed services. An application can have several services. A README or shared package alone doesn't establish a runnable application.
-3. Clear unwanted selections. Expand a proposed service to review its executable, arguments, working directory and port. Use **Configure a script manually** or **Add manual service** for a custom command. Keep one-time tasks such as builds and migrations out of long-running services.
-4. Select **Import project** to save your choices together. For a folder without usable suggestions, **Register manually** lets you create the project and configure services later.
+2. Check the discovery counts and warnings, then choose **Continue**. Open **Workspace overview** for supporting packages, documents and commands.
+3. Check services to include them. Choose a row to edit its command, runtime, working directory, port, repository branch and encrypted environment variables. **Workspace** includes that service in a shared run profile. **Back** keeps your choices. Changing the directory or rescanning starts a new review.
+4. Choose **Create Project** or **Add Project** to save everything together. An empty selection registers the folder alone.
 
 Scanning and saving do not install dependencies or run project scripts. Review scripts and configuration before executing anything from an unfamiliar repository. Store secrets in encrypted service environment settings. Command arguments and profile overrides are saved as ordinary configuration.
 
@@ -24,11 +24,19 @@ Existing service settings, including manual edits, stay intact. A changed comman
 
 **Install dependencies** is a separate, confirmed action where supported. Package installation can run project and dependency scripts. Check the directory and command first.
 
+## Move or remove a project
+
+Change the directory in **Edit Project** and continue to review the new scan. Check the services that keep their relative directories and encrypted variables before trusting the new code. Missing or incompatible paths remove those service records and dependent profiles. Repository choices reset. Select any new services, confirm the changes and save.
+
+To unregister a project, choose **Remove Project** and type `REMOVE`. Close associated terminals first. Both operations stop managed services and preserve configuration if shutdown cannot be verified. Neither operation deletes local files.
+
 ## Work with branches
 
 Open **Source Control** to check each working tree, its services and its current branch. Remote-tracking names reflect local Git data and can be stale. Fetch separately if needed. A detached HEAD has no current branch name.
 
-Choose an existing local branch and confirm **Switch branch**. Stop affected services, resolve any in-progress Git operation and handle uncommitted files yourself. A dirty tree, incomplete inventory, stale selection or an ignored file that would be overwritten can prevent switching. If Git is unavailable, check the daemon's access to Git and refresh. Branch switching does not stash edits or fetch branches.
+Use **Save preference** to choose a shared local branch for service startup. A reviewed run profile can override that choice. Select **Keep current branch** and save to clear it.
+
+To change the tree immediately, choose an existing local branch and confirm **Switch branch**. Stop affected services, resolve any in-progress Git operation and handle uncommitted files yourself. A dirty tree, incomplete inventory, stale selection or an ignored file that would be overwritten can prevent switching. If Git is unavailable, check the daemon's access to Git and refresh. Branch switching does not stash edits or fetch branches.
 
 ## Start a saved combination
 

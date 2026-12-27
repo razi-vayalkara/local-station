@@ -234,7 +234,8 @@ export async function runProfile(
             projectId,
             step,
             service.updatedAt,
-            signal,profile.configuration.branches.map(b=>b.repository)
+            signal,
+            profile.configuration.branches.map((b) => b.repository)
           )
           const execution = launched.executionId
           if (!execution)
@@ -280,4 +281,3 @@ export async function runProfile(
     result.failure = { serviceId, message }
   }
 }
-

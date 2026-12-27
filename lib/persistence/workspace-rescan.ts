@@ -9,7 +9,9 @@ import { getApplicationDatabase } from "./application-database.ts"
 import { ImportConflict, snapshot } from "./workspace-import.ts"
 
 export const baselineSchema = z.object({
-  preferences:z.array(z.object({root:z.string(),target:z.string()})).default([]),
+  preferences: z
+    .array(z.object({ root: z.string(), target: z.string() }))
+    .default([]),
   repositories: z.array(z.object({ id: z.string(), rootPath: z.string() })),
   applications: z.array(
     z.object({
@@ -171,7 +173,7 @@ export async function applyChanges(
   const data = {
     revision: preview.revision,
     baseline: {
-      preferences:baseline.preferences,
+      preferences: baseline.preferences,
       applications,
       repositories: preview.repositories.map(({ id, rootPath }) => ({
         id,

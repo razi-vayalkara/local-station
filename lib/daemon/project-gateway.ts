@@ -144,8 +144,9 @@ export async function handleProjectGateway(
     } else if (operation.kind === "project-remove") {
       const id = projectIdSchema.safeParse(operation.id)
       if (!id.success) return failure("INVALID_REQUEST", "Project identifier is invalid.", 400)
-      const confirmation=await parseBoundedJson(request,removalConfirmation)
-      if(!confirmation?.success)return failure("INVALID_REQUEST","Type REMOVE to confirm.",400)
+      const confirmation = await parseBoundedJson(request, removalConfirmation)
+      if (!confirmation?.success)
+        return failure("INVALID_REQUEST", "Type REMOVE to confirm.", 400)
       result = await client.removeProject(id.data,confirmation.data); schema = projectRemovalResponseSchema
     } else if (operation.kind === "filesystem-roots") {
       result = await client.getFilesystemRoots(); schema = filesystemRootsResponseSchema

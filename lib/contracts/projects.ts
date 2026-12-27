@@ -59,7 +59,11 @@ export const projectUpdateSchema = z
   .strict()
   .refine((value) => Object.keys(value).length > 0, "At least one update is required.")
 
-export const removalConfirmation=z.strictObject({keyword:z.literal("REMOVE"),serviceCount:z.int().nonnegative(),rootPath:windowsAbsolutePathSchema})
+export const removalConfirmation = z.strictObject({
+  keyword: z.literal("REMOVE"),
+  serviceCount: z.int().nonnegative(),
+  rootPath: windowsAbsolutePathSchema,
+})
 export const projectRemovalResponseSchema = successEnvelopeSchema(
   z.object({ id: projectIdSchema, removed: z.literal(true) })
 )

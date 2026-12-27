@@ -187,8 +187,8 @@ export function createDaemonApp(
   registerServiceRoutes(app, processManager, config.requestTimeoutMs)
   registerServiceEnvironmentRoutes(app)
   registerPortRoutes(app, portManager, config.requestTimeoutMs)
-  registerProjectRoutes(app, terminalManager,processManager)
-  registerWorkspaceRoutes(app, terminalManager,processManager)
+  registerProjectRoutes(app, terminalManager, processManager)
+  registerWorkspaceRoutes(app, terminalManager, processManager)
   registerSourceControl(app, processManager)
   registerProfiles(app, processManager)
   app.post(FOLDER_PICKER_ROUTE, async (context) => {

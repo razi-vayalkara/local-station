@@ -1,7 +1,7 @@
 import "dotenv/config"
 
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
+import { spawn,execFileSync } from "node:child_process"
 import { randomBytes, randomUUID } from "node:crypto"
 import {
   mkdir,
@@ -802,7 +802,10 @@ async function verifySmartService(id, projectPath, dialog, manual) {
   })
   await measurePreCommands(0)
   await setViewport(375, 667)
+  await evaluate("(" + control("Run executable", dialog) + ").scrollIntoView({block: 'center'})")
+  await delay(300)
   await press("Run executable", dialog)
+  await delay(400)
   const executablePopup = '[role="dialog"][aria-label="Run executable options"]'
   await waitFor(
     () =>
@@ -816,6 +819,7 @@ async function verifySmartService(id, projectPath, dialog, manual) {
   })()`),
     "narrow executable popover containment and focus"
   )
+  await capture("14-narrow-popup")
   await key("Escape", 27)
   await waitFor(
     () => evaluate("!" + selector(executablePopup)),
@@ -1439,6 +1443,36 @@ async function verifyBrowser() {
     const pkg = JSON.parse(await readFile(manifest, "utf8"))
     pkg.scripts.dev = "next dev"
     await writeFile(manifest, JSON.stringify(pkg))
+    for (const cwd of [first, serviceChild]) {
+      const git = (...args) =>
+        execFileSync(
+          "git",
+          [
+            "-c",
+            "core.hooksPath=NUL",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@example.invalid",
+            ...args,
+          ],
+          {
+            cwd,
+            windowsHide: true,
+            stdio: "pipe",
+            env: {
+              PATH: process.env.PATH,
+              SystemRoot: process.env.SystemRoot,
+              GIT_CONFIG_NOSYSTEM: "1",
+              GIT_CONFIG_GLOBAL: "NUL",
+            },
+          }
+        )
+      git("init", "--template=", "-b", "main")
+      git("add", "package.json")
+      git("commit", "-m", "Fixture")
+      git("branch", "feature/dashboard")
+    }
     await command("Page.addScriptToEvaluateOnNewDocument", {
       source: `const originalFetch = window.fetch.bind(window)
         window.fetch = (input, init) =>
@@ -1450,8 +1484,109 @@ async function verifyBrowser() {
     await navigate("/projects/new")
     await fill("#project-path", first)
     await fill("#project-name", "Workspace fixture")
+    await see("2 repositories", management)
+    await capture("01-project-details")
+    await press("Continue", management)
     await see("Environment & dependencies", "body")
-    await press("Import project")
+    await press("Deselect all", management)
+    await see("0 services selected", management)
+    await press("Select all", management)
+    await fill(management + " input[maxlength='120']", "Dashboard")
+    await press("Run profile", management)
+    await click(selector('[role="option"]:last-child'), "Workspace profile")
+    await press("Package manager", management)
+    await delay(300)
+    await capture("02-package-manager")
+    await key("Escape", 27)
+    await press("Local branch", management)
+    await fill(
+      '[role="combobox"][aria-label="Search local branch"]',
+      "dashboard"
+    )
+    await capture("03-branch-search")
+    await key("Enter", 13)
+    await press("Back", management)
+    assert.equal(await valueOf("#project-name"), "Workspace fixture")
+    await press("Continue", management)
+    assert.equal(
+      await valueOf(management + " input[maxlength='120']"),
+      "Dashboard"
+    )
+    await see("feature/dashboard", management)
+    await see("Check Web App", management)
+    await capture("09-incomplete-service")
+    await click(
+      selector('[aria-label="Include Web App"]'),
+      "Exclude uncertain service"
+    )
+    await click(
+      selector(management + ' [aria-pressed="false"]'),
+      "Return to dashboard"
+    )
+    await see("feature/dashboard", management)
+    for (const [width, height, theme, scale] of [
+      [1280, 800, "light", 1],
+      [1024, 640, "dark", 1.25],
+      [390, 760, "dark", 1],
+    ]) {
+      await command("Emulation.setDeviceMetricsOverride", {
+        width,
+        height,
+        deviceScaleFactor: scale,
+        mobile: false,
+      })
+      await evaluate(
+        `localStorage.setItem('theme', '${theme}');window.dispatchEvent(new StorageEvent('storage',{key:'theme',newValue:'${theme}'}))`
+      )
+      await waitFor(
+        () =>
+          evaluate(`document.documentElement.classList.contains('${theme}')`),
+        "Theme " + theme
+      )
+      await delay(300)
+      const bounds = await evaluate(
+        `(()=>{const d=document.querySelector('${management}');const b=d.getBoundingClientRect();return [b.top,b.bottom,d.scrollWidth-d.clientWidth,...[...d.querySelectorAll('fieldset,form')].map(x=>x.scrollWidth-x.clientWidth)]})()`
+      )
+      await capture("04-services-" + theme + "-" + width)
+      assert.ok(
+        bounds[0] >= 0 &&
+          bounds[1] <= height &&
+          bounds.slice(2).every((v) => v <= 1),
+        JSON.stringify(bounds)
+      )
+    }
+    await setViewport(1280, 800)
+    await press("Create Project", management)
+    await key("Enter", 13)
+    await see("On start · feature/dashboard", "body")
+    assert.equal(
+      database.prepare("SELECT COUNT(*) FROM Project").pluck().get(),
+      1
+    )
+    assert.equal(
+      database.prepare("SELECT COUNT(*) FROM RunProfile").pluck().get(),
+      1
+    )
+    await press("Run profile", "main")
+    await see("Workspace", '[role="listbox"]')
+    await delay(300)
+    await capture("05-run-profile")
+    await key("Escape", 27)
+    await evaluate(
+      "document.querySelector('[aria-label=\"Source Control\"]').scrollIntoView()"
+    )
+    await delay(300)
+    await capture("06-repositories")
+    const branchLabel = "Local branch for " + serviceChild
+    await press(branchLabel)
+    await fill('[role="combobox"][aria-label^="Search local branch"]', "dashboard")
+    await key("Enter", 13)
+    await press("Save preference", '[aria-label="Source Control"] article:last-of-type')
+    await waitFor(() => evaluate("document.querySelectorAll('[aria-label=\"Source Control\"] article').length === 2 && [...document.querySelectorAll('[aria-label=\"Source Control\"] article')].every(row => row.innerText.includes('On start · feature/dashboard'))"),"independent branch choices")
+    await command("Page.reload", { ignoreCache: true })
+    await see("On start · feature/dashboard", "main")
+    await evaluate("document.querySelector('[aria-label=\"Source Control\"]').scrollIntoView()")
+    await capture("13-saved-branches")
     await see("Rescan Project", "body")
     pkg.scripts.test = "node test.js"
     await writeFile(manifest, JSON.stringify(pkg))
@@ -1464,6 +1599,67 @@ async function verifyBrowser() {
     )
     await press("Rescan Project")
     await see("No changes detected.", "body")
+    await key("Escape", 27)
+    await press("Edit Project")
+    await fill("#project-path", second)
+    await press("Continue", management)
+    await see("Directory change", management)
+    await capture("07-directory-review")
+    await click(selector(management + ' [role="checkbox"]'), "Confirm move")
+    await press("Save changes", management)
+    await waitFor(
+      () =>
+        database.prepare("SELECT rootPath FROM Project").pluck().get() ===
+        second,
+      "directory moved"
+    )
+    await waitFor(
+      () => evaluate("!document.querySelector('[role=dialog]')"),
+      "move closed"
+    )
+    await press("Remove Project")
+    await fill("#remove-keyword", "remove")
+    assert.ok(
+      await evaluate(
+        "(" + control("Remove Project", '[role="alertdialog"]') + ").disabled"
+      )
+    )
+    await fill("#remove-keyword", "REMOVE")
+    await capture("08-confirm-removal")
+    await press("Remove Project", '[role="alertdialog"]')
+    await waitFor(
+      () =>
+        database.prepare("SELECT COUNT(*) FROM Project").pluck().get() === 0,
+      "removed"
+    )
+    for (const table of ["Service", "WorkspaceImport", "RunProfile"])
+      assert.equal(
+        database
+          .prepare("SELECT COUNT(*) FROM " + table)
+          .pluck()
+          .get(),
+        0
+      )
+    assert.equal(
+      await readFile(join(first, "fixture.txt"), "utf8"),
+      "keep this file"
+    )
+    await waitFor(
+      () => evaluate("location.pathname==='/projects'"),
+      "project removal redirect"
+    )
+    await press("Add Existing Project...", "main")
+    await fill("#project-path", second)
+    await fill("#project-name", "Existing project")
+    await press("Continue", management)
+    await press("Add manual service", management)
+    await capture("10-add-project")
+    await press("Deselect all", management)
+    await press("Add Project", management)
+    await see("Existing project", "header")
+    await see(second, "main")
+    assert.equal(database.prepare("SELECT name FROM Project").pluck().get(), "Existing project")
+    await capture("12-added-project")
     await verifyBrowserTraffic()
     console.log("Workspace import and repeat rescan passed")
     return
@@ -1663,8 +1859,7 @@ async function verifyBrowser() {
   assert.equal(await valueOf("#project-name"), name)
   await fill("#project-description", "Persisted browser description")
   await fill("#project-path", join(fixture, "missing"))
-  await press("Create Project", management)
-  await see("The directory does not exist.", "[role=alert]")
+  await see("Scan failed", management)
   assert.equal(
     await valueOf("#project-description"),
     "Persisted browser description"
@@ -1676,6 +1871,8 @@ async function verifyBrowser() {
     downloadThroughput: -1,
     uploadThroughput: -1,
   })
+  await press("Continue",management)
+  await press("Deselect all",management)
   await press("Create Project", management)
   assert.ok(await evaluate(selector("form button[type=submit]") + ".disabled"))
   await key("Enter", 13)
@@ -1692,16 +1889,9 @@ async function verifyBrowser() {
   assert.equal(
     [...requests.values()].filter(
       ({ method, url }) =>
-        method === "POST" && url === app.origin + "/api/projects"
+        method === "POST" && url === app.origin + "/api/workspace-imports"
     ).length,
     1
-  )
-  assert.equal(
-    [...requests.values()].filter(
-      ({ method, url }) =>
-        method === "POST" && url === app.origin + "/api/filesystem/validate"
-    ).length,
-    2
   )
   await command("Network.emulateNetworkConditions", {
     offline: false,
@@ -2770,11 +2960,15 @@ async function verifyBrowser() {
   await navigate("/projects/new")
   await fill("#project-name", "Duplicate")
   await fill("#project-path", first)
+  await press("Continue",management)
+  await press("Deselect all",management)
   await press("Create Project", management)
   await see("That directory is already registered.", "[role=alert]")
+  await press("Back",management)
   assert.equal(await valueOf("#project-name"), "Duplicate")
   await fill("#project-name", "Second browser project")
   await fill("#project-path", second)
+  await press("Continue",management)
   await press("Create Project", management)
   await see("Second browser project", "body")
   await waitFor(
@@ -2884,11 +3078,16 @@ async function verifyBrowser() {
   await fill("#project-name", name + " edited")
   await fill("#project-description", "Edited description")
   await fill("#project-path", second)
+  await press("Continue",management)
+  await click(selector(management+' [role="checkbox"]'),"Confirm move")
   await press("Save changes", dialog)
   await see("That directory is already registered.", "[role=alert]")
+  await press("Back",management)
   assert.equal(await valueOf("#project-path"), second)
   assert.equal((await json(new URL("/api" + projectPath, app))).data.name, name)
   await fill("#project-path", moved)
+  await press("Continue",management)
+  await click(selector(management+' [role="checkbox"]'),"Confirm move")
   await press("Save changes", dialog)
   await see("Edited description")
   await waitFor(
@@ -2932,24 +3131,17 @@ async function verifyBrowser() {
   await see("1 configured ·")
   await press("Edit Project")
   await fill("#project-path", first)
-  await press("Save changes", dialog)
-  await see("Remove configured services", "[role=alert]")
-  await press("Cancel", dialog)
-  await see("Discard unsaved changes?", '[role="alertdialog"]')
-  await press("Discard changes", '[role="alertdialog"]')
-  await press("Remove Project")
-  await see("does not delete its source files", '[role="alertdialog"]')
-  await press("Remove registration", '[role="alertdialog"]')
-  await see("Remove configured services", "[role=alert]")
-  await press("Cancel", '[role="alertdialog"]')
-  database.prepare(
-    'DELETE FROM "Service" WHERE "projectId"=? AND "name"=?'
-  ).run(...[id, "Browser fixture service"])
+  await press("Continue",management)
+  await see("Browser fixture service",management)
+  await press("Back",management)
+  await press("Cancel",dialog)
+  await press("Discard changes",'[role="alertdialog"]')
   await press("Remove Project")
   await press("Cancel", '[role="alertdialog"]')
   assert.equal((await json(new URL("/api" + projectPath, app))).data.id, id)
   await press("Remove Project")
-  await press("Remove registration", '[role="alertdialog"]')
+  await fill("#remove-keyword","REMOVE")
+  await press("Remove Project", '[role="alertdialog"]')
   await waitFor(
     () => evaluate("location.pathname==='/projects'"),
     "removal redirect"
@@ -2974,7 +3166,8 @@ async function verifyBrowser() {
   await openMenu("Actions for Second browser project")
   await chooseMenuItem("Remove Project")
   await see("Remove Second browser project?", '[role="alertdialog"]')
-  await press("Remove registration", '[role="alertdialog"]')
+  await fill("#remove-keyword","REMOVE")
+  await press("Remove Project", '[role="alertdialog"]')
   await see("No recently opened projects")
   assert.equal(
     (await json(new URL("/api" + secondPath, app))).error.code,

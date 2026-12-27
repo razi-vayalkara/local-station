@@ -1550,7 +1550,7 @@ export async function verifyInstallerLifecycle({
           assert.equal(backup.state, "backed-up", JSON.stringify(backup))
           origin = await startRuntime()
           await call("DELETE", item)
-          await call("DELETE", path)
+          await call("DELETE", path, { keyword: "REMOVE", serviceCount: 0, rootPath: project.rootPath })
           const restored = await pause("maint-sqlite-restore", {
             backupId: backup.backupId,
           })

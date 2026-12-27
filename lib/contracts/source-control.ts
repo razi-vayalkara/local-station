@@ -15,7 +15,13 @@ export const sourceRequestSchema = z.discriminatedUnion("action", [
     projectId: projectIdSchema,
     refresh: z.boolean().optional(),
   }),
-  z.strictObject({action:z.literal("prefer"),projectId:projectIdSchema,repository:hash,revision:hash,target:ref.nullable()}),
+  z.strictObject({
+    action: z.literal("prefer"),
+    projectId: projectIdSchema,
+    repository: hash,
+    revision: hash,
+    target: ref.nullable(),
+  }),
   z.strictObject({
     action: z.literal("switch"),
     projectId: projectIdSchema,
@@ -30,7 +36,7 @@ export const repositorySchema = z.strictObject({
   id: hash,
   root: windowsAbsolutePathSchema,
   kind: z.enum(["standard", "worktree", "submodule"]),
-  preferred:ref.nullable().optional(),
+  preferred: ref.nullable().optional(),
   branch: ref.nullable(),
   head: oid.nullable(),
   upstream: ref.nullable(),

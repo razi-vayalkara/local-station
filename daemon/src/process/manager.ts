@@ -230,7 +230,7 @@ export class ProcessManager {
     }
   }
 
-  private readonly branchLocks=new KeyedLock(16,16)
+  private readonly branchLocks = new KeyedLock(128)
   private switchingBranch = false
   private readonly profileReservations = new Set<string>()
   private readonly profileRuns = new Map<string, AbortController>()
@@ -262,7 +262,7 @@ export class ProcessManager {
     })
   }
 
-  async startProfileStep(projectId: string, step: Step, updatedAt: Date, signal: AbortSignal,overrides:string[]=[]) {
+  async startProfileStep(projectId: string, step: Step, updatedAt: Date, signal: AbortSignal, overrides: string[] = []) {
     return this.locks.run(step.serviceId, async () => {
       if (!this.profileReservations.has(step.serviceId))
         throw new ProcessControlError("SERVICE_BUSY", "The profile is no longer starting.")
@@ -273,7 +273,7 @@ export class ProcessManager {
         ...service,
         ...step.command,
         configuredPort: step.port ?? service.configuredPort,
-      }, false, step.environment, signal,overrides)
+      }, false, step.environment, signal, overrides)
     })
   }
 
@@ -589,7 +589,9 @@ export class ProcessManager {
   private async capture(
     project: ProjectRecord,
     service: RuntimeService,
-    environment: ServiceEnvironment,admission?:AbortSignal,overrides?:string[]
+    environment: ServiceEnvironment,
+    admission?: AbortSignal,
+    overrides?: string[]
   ): Promise<LaunchSnapshot> {
     try {
       const configuration = parseServiceConfiguration({
@@ -613,13 +615,32 @@ export class ProcessManager {
         project.rootPath,
         configuration.workingDirectory
       )
-      if(this.projectProvider===getProject&&this.serviceProvider===getService){
- await this.branchLocks.run("git",()=>ensureBranch(project.id,directory.displayPath,()=>{
- if(this.starting.size!==1||[...this.starting.values()][0]!==1||this.shuttingDown)return null
- return this.workload().entries.map(e=>e.id)
- },overrides,admission))
- await this.inspectDirectory(project.rootPath,configuration.workingDirectory)
- }
+      if (
+        this.projectProvider === getProject &&
+        this.serviceProvider === getService
+      ) {
+        await this.branchLocks.run("git", () =>
+          ensureBranch(
+            project.id,
+            directory.displayPath,
+            () => {
+              if (
+                this.starting.size !== 1 ||
+                [...this.starting.values()][0] !== 1 ||
+                this.shuttingDown
+              )
+                return null
+              return this.workload().entries.map((e) => e.id)
+            },
+            overrides,
+            admission
+          )
+        )
+        await this.inspectDirectory(
+          project.rootPath,
+          configuration.workingDirectory
+        )
+      }
       const variables = await this.environmentProvider(
         project.id,
         service.id,
@@ -667,7 +688,8 @@ export class ProcessManager {
     service: RuntimeService,
     skipRunning: boolean,
     environment: ServiceEnvironment,
-    admission?: AbortSignal,overrides?:string[]
+    admission?: AbortSignal,
+    overrides?: string[]
   ): Promise<ServiceRuntime> {
     checkAdmission(admission)
     const current = this.registry.get(service.id)
@@ -682,7 +704,7 @@ export class ProcessManager {
           : "The service has another lifecycle operation in progress."
       )
     }
-    const snapshot = await this.capture(project, service, environment,admission,overrides)
+    const snapshot = await this.capture(project, service, environment, admission, overrides)
     return this.launchSnapshot(snapshot, service.id, environment, admission)
   }
 
@@ -1352,7 +1374,7 @@ export class ProcessManager {
           "SERVICE_BUSY",
           "Stop the current startup before restarting."
         )
-      const snapshot = await this.capture(project, service, environment,admission)
+      const snapshot = await this.capture(project, service, environment, admission)
       if (active(existing)) {
         await this.executableResolver(
           snapshot.configuration.executable,
@@ -1507,4 +1529,3 @@ export class ProcessManager {
     }
   }
 }
-
