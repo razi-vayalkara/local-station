@@ -557,6 +557,7 @@ try {
       await copy(root, stage, path)
     }
   }
+  await copy(root, stage, "RELEASE_NOTES.md")
   await stageNext(stage)
   await copy(root, stage, "LICENSE")
   for (const path of windowsRedistributionFiles.slice(1)) {

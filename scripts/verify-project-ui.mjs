@@ -1489,9 +1489,9 @@ async function verifyBrowser() {
       return
     }
     await see("What's new in v0.1.6", dialog)
-    await waitFor(() => evaluate(`/Published|Included release summary|GitHub is unavailable/.test(document.querySelector('[role=dialog]').innerText)`), "Release history loaded")
-    await see("Full Stack", dialog)
-    await capture("36-whats-new-v016")
+    await see("Included with Local Station", dialog)
+    await see("Choose Full Stack", dialog)
+    await capture("37-markdown-whats-new")
     await press("Done", dialog)
     await waitFor(() => evaluate("localStorage.getItem('local-station.whats-new.v0.1.6') === '1'"), "Version dismissed")
     await navigate("/settings")
@@ -1509,13 +1509,17 @@ async function verifyBrowser() {
     await capture("27-release-menu")
     await press("Release Notes")
     await see("Installed · Local Station v0.1.6", dialog)
-    await waitFor(() => evaluate(`/Published|Included release summary|GitHub is unavailable/.test(document.querySelector('[role=dialog]').innerText)`), "Manual history")
-    await capture("28-release-history")
+    await see("Open Source Control from the project page", dialog)
+    await capture("38-markdown-history")
     await press("Release version", dialog)
     await see("v0.1.6", '[role="listbox"]')
     await delay(250)
     await capture("29-release-versions")
-    await key("Escape", 27)
+    await click(
+      "[...document.querySelectorAll('[role=option]')].find(el => el.textContent.trim() === 'v0.1.5')",
+      "Bundled v0.1.5 notes"
+    )
+    await see("Review discovered services", dialog)
     await key("Escape", 27)
     await verifyBrowserTraffic()
     console.log("Version-specific upgrade, dismissal across navigation and manual release history passed")

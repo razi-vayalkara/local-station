@@ -22,29 +22,26 @@ import type { ReleaseNote } from "@/lib/application-update"
 import { ApplicationUpdateDialog } from "./application-update-dialog"
 
 const releases = "https://github.com/razi-vayalkara/local-station/releases"
-const bundled: Record<string, string> = {
-  "0.1.6":
-    "Manage Git branches from a project or service, and use the new Full Stack category for apps that combine frontend and backend code.\n\nSetup now stops managed services and sessions automatically during upgrades. Open Release Notes in the sidebar to revisit what changed.",
-  "0.1.5":
-    "Review discovered services before importing a workspace. Rescan a project to review changes, manage branches across repositories and start services together using run profiles.",
-}
 
 function dismissal(version: string) {
   return "local-station.whats-new.v" + version
 }
 
 async function checkInstallation({ signal }: { signal: AbortSignal }) {
-  const response = await fetch("/api/release-notes", { signal })
+  const response = await fetch("/api/release-notes?bundled=1", { signal })
   if (!response.ok) throw new Error("Unable to read the installed version")
-  const { version, upgraded }: { version: string; upgraded: boolean } =
-    await response.json()
+  const { version, upgraded, bundled }: {
+    version: string
+    upgraded: boolean
+    bundled: Record<string, string>
+  } = await response.json()
   let announce = false
   try {
     announce = upgraded && !localStorage.getItem(dismissal(version))
   } catch {
     // Storage unavailable. Keep the manual view accessible.
   }
-  return { version, announce }
+  return { version, announce, bundled }
 }
 
 type History = { releases: ReleaseNote[]; offline: boolean }
@@ -129,9 +126,10 @@ export function ReleaseNotes() {
   const active = selected || version
   const entries = history.data?.releases ?? []
   const entry = entries.find((item) => item.version === active)
+  const bundled = installation.data?.bundled ?? {}
   const versions = Array.from(
     new Set(
-      [version, active, ...entries.map((r) => r.version)].filter(
+      [version, active, ...Object.keys(bundled), ...entries.map((r) => r.version)].filter(
         (v): v is string => !!v
       )
     )
@@ -211,16 +209,16 @@ export function ReleaseNotes() {
             )}
             <NotesText
               text={
-                entry?.notes ||
                 summary ||
+                entry?.notes ||
                 (history.isFetching
                   ? "Loading release notes…"
                   : "No notes are available for this version.")
               }
             />
-            {!entry?.notes && summary && (
+            {summary && (
               <span className="text-xs text-muted-foreground">
-                Included release summary
+                Included with Local Station
               </span>
             )}
           </section>

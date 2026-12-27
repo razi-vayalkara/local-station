@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { parseReleaseNotes } from "../../lib/release-notes"
 
 import { GET as notes } from "../../app/api/release-notes/route"
 import { installedRelease, publishedNotes, releaseHistoryUrl } from "../../lib/application-update"
@@ -71,4 +72,26 @@ test("history ignores drafts, unsafe tags, asset URLs and alternate hosts", asyn
   assert.equal(feed.mock.calls[0].arguments[1]?.redirect, "error")
   feed.mock.mockImplementation(async () => {throw new Error("offline")})
   assert.deepEqual(await (await notes(request)).json(), {offline:true,releases:[]})
+})
+
+test("local notes isolate version sections and ignore newer or invalid entries", () => {
+  const markdown = [
+    "# Release notes", "## v0.1.10", "Future", "## v0.1.9", "### Features", "",
+    "- Current", "## vbad", "Invalid", "## v0.1.8", "Older", "## v0.1.7", "",
+  ].join("\r\n")
+  assert.deepEqual(parseReleaseNotes(markdown, "0.1.9"), {
+    "0.1.9": "### Features\n\n- Current",
+    "0.1.8": "Older",
+  })
+})
+
+test("bundled release notes work offline without changing the installation receipt", async (context) => {
+  const feed = context.mock.method(globalThis, "fetch", async () => { throw new Error("offline") })
+  const url = "http://localhost/api/release-notes"
+  const receipt = await (await notes(new Request(url))).json()
+  const { bundled, ...current } = await (await notes(new Request(url + "?bundled=1"))).json()
+  assert.deepEqual(current, receipt)
+  assert.match(bundled["0.1.6"], /Choose Full Stack/)
+  assert.match(bundled["0.1.5"], /Review discovered services/)
+  assert.equal(feed.mock.calls.length, 0)
 })
