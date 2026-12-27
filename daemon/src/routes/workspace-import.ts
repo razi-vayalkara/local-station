@@ -1,3 +1,8 @@
+import {changeProject,reviewMove} from "../services/project-change.ts"
+import {gitExecutable,readRepository} from "../services/source-control.ts"
+import type {ProcessManager} from "../process/manager.ts"
+import {ProcessControlError} from "../process/errors.ts"
+import {TerminalManagerError} from "../terminals/manager.ts"
 import path from "node:path"
 import { DISCOVERY_RESPONSE_BYTES } from "../../../lib/contracts/discovery.ts"
 import type { TerminalManager } from "../terminals/manager.ts"
@@ -39,7 +44,7 @@ const fail = (code: string) => ({
 })
 export function registerWorkspaceRoutes(
   app: Hono,
-  terminals?: Pick<TerminalManager, "create">
+  terminals?: Pick<TerminalManager, "create"> & Partial<Pick<TerminalManager,"withProjectRemoval">>,manager?:ProcessManager
 ) {
   const scans = new Map<
     string,
@@ -171,7 +176,21 @@ export function registerWorkspaceRoutes(
     }
     signal.throwIfAborted()
     if (scan.expires <= Date.now()) throw new ImportConflict()
-    return saveWorkspace(input, scan.preview, hash)
+    for(const choice of input.branches??[]){
+ const repo=scan.preview.repositories.find(r=>r.id===choice.repository)
+ const git=await gitExecutable(signal)
+ if(!repo||!git||!(await readRepository(git,repo.rootPath,signal)).local.some(b=>b.name===choice.target))throw new ImportConflict()
+ }
+ const move=scan.preview.move
+ if(move){
+ if(!manager||!terminals?.withProjectRemoval||input.move?.projectId!==move.projectId||input.move.revision!==move.revision||!input.move.confirmed)throw new ImportConflict()
+ return changeProject(move.projectId,manager,{withProjectRemoval:terminals.withProjectRemoval.bind(terminals)},async()=>{
+ await reviewMove(move.projectId,current)
+ if(JSON.stringify(current.move)!==JSON.stringify(move))throw new ImportConflict()
+ return move.services.map(s=>s.id)
+ },()=>{signal.throwIfAborted();return saveWorkspace(input,scan.preview,hash)})
+ }
+ return saveWorkspace(input, scan.preview, hash)
   }
   for (const route of [
     "/workspace-scans",
@@ -223,6 +242,28 @@ export function registerWorkspaceRoutes(
               ]
             }
           }
+          if("moveFrom" in input&&input.moveFrom)await reviewMove(input.moveFrom,preview)
+ if(!("projectId" in input)&&preview.repositories.length){
+ const budget=AbortSignal.any([signal,AbortSignal.timeout(6000)])
+ const git=await gitExecutable(budget)
+ if(git){
+ const queue=[...preview.repositories]
+ async function inspect(exe:string){
+ while(queue.length&&!budget.aborted){
+ const repo=queue.shift()!
+ try{
+ const data=await readRepository(exe,repo.rootPath,budget)
+ repo.branch=data.branch
+ repo.kind=data.kind
+ repo.local=data.local.map(b=>b.name)
+ if(Buffer.byteLength(JSON.stringify(preview))>DISCOVERY_RESPONSE_BYTES-128)delete repo.local
+ }catch{signal.throwIfAborted()}
+ }
+ }
+ await Promise.all([inspect(git),inspect(git)])
+ }
+ }
+ if(Buffer.byteLength(JSON.stringify(preview))>DISCOVERY_RESPONSE_BYTES-128)throw new ImportConflict()
           expire()
           if (scans.size >= 16) scans.delete(scans.keys().next().value!)
           scans.set(preview.scanId, {
@@ -263,6 +304,8 @@ export function registerWorkspaceRoutes(
           201
         )
       } catch (error) {
+        if(error instanceof TerminalManagerError)return context.json(fail(error.code),409)
+        if(error instanceof ProcessControlError)return context.json(fail("PROJECT_HAS_SERVICES"),409)
         if (error instanceof ImportConflict)
           return context.json(fail("STALE_WORKSPACE"), 409)
         if (error instanceof ProjectPersistenceError)

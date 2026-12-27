@@ -192,6 +192,7 @@ export async function handleRuntimeGateway(
         PROJECT_NOT_FOUND: "Project not found.",
         SERVICE_NOT_FOUND: "Service not found.",
         SERVICE_ALREADY_RUNNING: "The service is already running.",
+        BRANCH_UNAVAILABLE:"Cannot use the preferred branch. Check local branches, changes and active services in Source Control.",
         SERVICE_BUSY: "The service is busy.",
         PORT_CONFLICT: "The configured port is unavailable.",
         ACTIVE_SERVICE_CONFIGURATION_LOCKED:
@@ -224,3 +225,4 @@ export async function handleRuntimeGateway(
     )
   }
 }
+

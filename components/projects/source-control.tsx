@@ -1,5 +1,7 @@
 "use client"
 
+import {BranchChoice} from "./branch-choice"
+import {useConfirm} from "@/components/ui/use-confirm"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { GitBranch, RefreshCw } from "lucide-react"
@@ -51,13 +53,15 @@ export function ServiceBranch({
 function RepositoryRow({
   repo,
   disabled,
-  onSwitch,
+  onSwitch,onPrefer,
 }: {
   repo: Repository
   disabled: boolean
+  onPrefer:(target:string|null)=>void
   onSwitch: (target: string) => void
 }) {
-  const [target, setTarget] = useState("")
+  const {confirm,confirmation}=useConfirm()
+  const [target, setTarget] = useState(repo.preferred??"")
   const blocked =
     disabled || repo.busy || repo.dirty || repo.untracked || !repo.head
   const labels = [
@@ -102,32 +106,16 @@ function RepositoryRow({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <select
-          className="max-w-full min-w-0 rounded-md border bg-background px-2 py-1.5 text-sm"
-          aria-label={"Local branch for " + repo.root}
-          value={target}
-          disabled={blocked}
-          onChange={(e) => setTarget(e.target.value)}
-        >
-          <option value="">Select local branch</option>
-          {repo.local.map((b) => (
-            <option
-              key={b.name}
-              value={b.name}
-              disabled={b.name === repo.branch}
-            >
-              {b.name}
-            </option>
-          ))}
-        </select>
+        {confirmation}<div className="w-60 max-w-full"><BranchChoice name={"Local branch for "+repo.root} current={repo.branch} value={target} onChange={setTarget} disabled={disabled} local={repo.local.map(b=>b.name)}/></div>
+<Button type="button" size="sm" disabled={disabled||target===(repo.preferred??"")} onClick={()=>onPrefer(target||null)}>Save preference</Button>
         <Button
           type="button"
           size="sm"
           variant="outline"
-          disabled={blocked || !target}
-          onClick={() => {
+          disabled={blocked || !target||target===repo.branch}
+          onClick={async () => {
             if (
-              window.confirm(
+              await confirm(
                 "Switch the entire working tree at " +
                   repo.root +
                   " from " +
@@ -143,6 +131,7 @@ function RepositoryRow({
           Switch branch
         </Button>
       </div>
+      <p className="text-xs text-muted-foreground break-all">On start · {repo.preferred??"Keep current branch"}. A saved preference switches this entire working tree when clean. Explicit profile branches take priority.</p>
       <details className="text-xs text-muted-foreground">
         <summary className="cursor-pointer">
           Local branches ({repo.local.length}) · Remote-tracking branches (
@@ -225,7 +214,8 @@ export function SourceControl({ projectId }: { projectId: string }) {
       )}
       {state?.repositories.map((repo) => (
         <RepositoryRow
-          key={repo.id + repo.revision}
+          key={repo.id + repo.revision+repo.preferred}
+          onPrefer={target=>mutation.mutate({action:"prefer",projectId,repository:repo.id,revision:repo.revision,target})}
           repo={repo}
           disabled={busy || state.partial || query.isError}
           onSwitch={(target) =>
@@ -243,3 +233,4 @@ export function SourceControl({ projectId }: { projectId: string }) {
     </section>
   )
 }
+

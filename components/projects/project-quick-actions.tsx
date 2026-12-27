@@ -1,4 +1,5 @@
 "use client"
+import {RadioGroup,RadioGroupItem} from "@/components/ui/radio-group"
 
 import { useQuery } from "@tanstack/react-query"
 import { Code, FolderOpen } from "lucide-react"
@@ -115,15 +116,9 @@ export function ProjectQuickActions({ projectId }: { projectId: string }) {
             {!query.isError && editors.length > 0 && (
               <fieldset className="grid max-h-72 gap-2 overflow-y-auto p-1" disabled={launchingEditor}>
                 <legend className="sr-only">Installed editors</legend>
-                {editors.map(({ id, icon }) => (
+                <RadioGroup name="editor" value={selected??""} onValueChange={value=>setChoice(value as typeof editors[number]["id"])}>{editors.map(({ id, icon }) => (
                   <label key={id} className="flex min-w-0 cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm has-checked:border-primary has-checked:bg-accent">
-                    <input
-                      type="radio"
-                      name="editor"
-                      className="size-4 shrink-0 accent-primary"
-                      checked={selected === id}
-                      onChange={() => setChoice(id)}
-                    />
+                    <RadioGroupItem value={id}/>
                     {icon ? (
                       <Image src={`data:image/png;base64,${icon}`} alt="" width={24} height={24} unoptimized className="shrink-0" />
                     ) : (
@@ -132,7 +127,7 @@ export function ProjectQuickActions({ projectId }: { projectId: string }) {
                     <span>{editorNames[id]}</span>
                   </label>
                 ))}
-              </fieldset>
+              </RadioGroup></fieldset>
             )}
             {editorError && <p role="alert" className="text-sm text-destructive">{editorError}</p>}
             <DialogFooter>
@@ -153,3 +148,4 @@ export function ProjectQuickActions({ projectId }: { projectId: string }) {
     </>
   )
 }
+

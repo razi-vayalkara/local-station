@@ -2,6 +2,7 @@ export type ProcessErrorCode =
   | "PROJECT_NOT_FOUND"
   | "SERVICE_NOT_FOUND"
   | "SERVICE_ALREADY_RUNNING"
+  | "BRANCH_UNAVAILABLE"
   | "SERVICE_BUSY"
   | "SERVICE_NOT_RUNNING"
   | "INVALID_RUNTIME_CONFIGURATION"
@@ -33,3 +34,4 @@ export function sanitizedError(error: unknown): string {
     return "The operation timed out."
   return "The process operation failed."
 }
+

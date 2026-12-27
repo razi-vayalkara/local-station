@@ -1,3 +1,4 @@
+import {environmentProfileSaveSchema,serviceEnvironmentSchema} from "./service-environments.ts"
 import { workspaceEnvironmentSchema } from "./workspace-environment.ts"
 import { z } from "zod"
 import { successEnvelopeSchema } from "./api.ts"
@@ -7,6 +8,7 @@ import { serviceCreateSchema } from "./services.ts"
 
 export const workspaceScanSchema = z.strictObject({
   rootPath: windowsAbsolutePathSchema,
+  moveFrom:z.uuid().optional(),
   depth: z.int().min(0).max(16).default(6),
 })
 
@@ -86,6 +88,7 @@ const repository = z.strictObject({
   id,
   rootPath: windowsAbsolutePathSchema,
   kind: z.enum(["standard", "worktree", "submodule", "unknown"]),
+  local:z.array(z.string().max(512)).max(1024).optional(),
   branch: z.string().min(1).max(512).nullable(),
 })
 function unique(values: string[]) {
@@ -95,6 +98,7 @@ function unique(values: string[]) {
 export const workspacePreviewSchema = z
   .strictObject({
     ...review,
+    move:z.strictObject({projectId:id,revision,services:z.array(z.strictObject({id,name:label,directory:windowsAbsolutePathSchema.nullable()})),profiles:z.array(label)}).optional(),
     rescan: z
       .strictObject({
         projectId: id,
@@ -160,6 +164,9 @@ export const workspaceImportSchema = z
   .strictObject({
     ...review,
     requestId: id,
+    move:z.strictObject({projectId:id,revision,confirmed:z.literal(true)}).optional(),
+    branches:z.array(z.strictObject({repository:id,target:z.string().min(1).max(512)})).max(128).refine(rows=>unique(rows.map(r=>r.repository))).optional(),
+    settings:z.array(z.strictObject({name:label,environment:serviceEnvironmentSchema,profile:z.boolean(),variables:environmentProfileSaveSchema})).max(256).refine(rows=>unique(rows.map(r=>r.name))&&rows.filter(r=>r.profile).length<=32).optional(),
     project: projectCreateSchema,
     applications: z
       .array(
@@ -185,6 +192,7 @@ export const workspaceImportSchema = z
       ...selected.map((s) => s.configuration),
     ]
     return (
+      (!input.settings || input.settings.every(r=>services.some(s=>s.name===r.name))) &&
       unique(input.applications.map((a) => a.applicationId)) &&
       unique(selected.map((s) => s.suggestionId)) &&
       unique(services.map((s) => s.name.toLowerCase()))

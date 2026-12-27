@@ -11,7 +11,7 @@ import { ArgumentEditor } from "./argument-editor"
 
 type Option = { value: string; label: string; group: string; detail?: string }
 
-function SearchSelector({
+export function SearchSelector({
   id,
   name,
   options,
@@ -423,3 +423,4 @@ export function CommandSelector({
     </div>
   )
 }
+

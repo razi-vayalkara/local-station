@@ -1,4 +1,6 @@
 "use client"
+import {useConfirm} from "@/components/ui/use-confirm"
+import {Checkbox} from "@/components/ui/checkbox"
 
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
@@ -25,8 +27,8 @@ import { runtimeKeys } from "@/lib/services/runtime-browser-client"
 import { ArgumentEditor } from "./argument-editor"
 
 type Draft = Pick<Profile, "name" | "configuration">
-const field =
-  "h-9 min-w-0 max-w-full rounded-md border bg-background px-2 text-sm"
+import {Choice} from "@/components/ui/choice"
+import {BranchChoice} from "@/components/projects/branch-choice"
 function defaults(
   service: ServiceSummary,
   environment: Step["environment"]
@@ -93,12 +95,11 @@ function ProfileEditor({
               key={service.id}
               className="flex items-center gap-2 break-all"
             >
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={enabled}
-                onChange={(e) =>
+                onCheckedChange={(checked) =>
                   update(
-                    e.target.checked
+                    checked===true
                       ? [...steps, defaults(service, environment)]
                       : steps
                           .filter((s) => s.serviceId !== service.id)
@@ -172,18 +173,7 @@ function ProfileEditor({
             <div className="grid grid-cols-2 gap-3">
               <label className="grid gap-1">
                 Environment
-                <select
-                  className={field}
-                  value={step.environment}
-                  onChange={(e) =>
-                    patch(i, {
-                      environment: e.target.value as Step["environment"],
-                    })
-                  }
-                >
-                  <option value="DEVELOPMENT">Development</option>
-                  <option value="TESTING">Testing</option>
-                </select>
+                <Choice label="Environment" value={step.environment} options={[{value:"DEVELOPMENT",label:"Development"},{value:"TESTING",label:"Testing"}]} onChange={v=>patch(i,{environment:v as Step["environment"]})}/>
               </label>
               <label>
                 Port override
@@ -212,10 +202,9 @@ function ProfileEditor({
                   : "Environment variable"}
             </p>
             <label>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={step.healthCheck}
-                onChange={(e) => patch(i, { healthCheck: e.target.checked })}
+                onCheckedChange={(checked) => patch(i, { healthCheck: checked===true })}
               />{" "}
               Wait for this service to own its TCP port
             </label>
@@ -224,12 +213,11 @@ function ProfileEditor({
                 <legend>Requires running</legend>
                 {steps.slice(0, i).map(({ serviceId: id }) => (
                   <label key={id}>
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={step.dependsOn.includes(id)}
-                      onChange={(e) =>
+                      onCheckedChange={(checked) =>
                         patch(i, {
-                          dependsOn: e.target.checked
+                          dependsOn: checked===true
                             ? [...step.dependsOn, id]
                             : step.dependsOn.filter((d) => d !== id),
                         })
@@ -248,12 +236,11 @@ function ProfileEditor({
               </p>
             )}
             <label>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={!!command}
-                onChange={(e) =>
+                onCheckedChange={(checked) =>
                   patch(i, {
-                    command: e.target.checked
+                    command: checked===true
                       ? {
                           executable: service.executable,
                           arguments: service.arguments,
@@ -307,21 +294,7 @@ function ProfileEditor({
         return (
           <label className="grid min-w-0 gap-1 break-all" key={repo.id}>
             {repo.root}
-            <select
-              className={field}
-              value={target}
-              onChange={(e) => branch(repo.id, e.target.value)}
-            >
-              <option value="">Keep current branch</option>
-              {target && !repo.local.some((b) => b.name === target) && (
-                <option value={target}>Missing · {target}</option>
-              )}
-              {repo.local.map((b) => (
-                <option key={b.name} value={b.name}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+            <BranchChoice name={"Local branch for "+repo.root} local={repo.local.map(b=>b.name)} current={repo.branch} value={target} placeholder="Use project preference" onChange={v=>branch(repo.id,v)}/>
           </label>
         )
       })}
@@ -351,6 +324,7 @@ export function RunProfiles({
   environment: Step["environment"]
   disabled: boolean
 }) {
+  const {confirm,confirmation}=useConfirm()
   const client = useQueryClient()
   const key = ["projects", projectId, "profiles"]
   const query = useQuery({
@@ -413,7 +387,7 @@ export function RunProfiles({
           })
           if (
             changes.length &&
-            !window.confirm(
+            !await confirm(
               "Switch these working trees before starting " +
                 current.name +
                 "? Changes affect all services in each repository. Completed switches remain if a later step fails.\n\n" +
@@ -527,24 +501,7 @@ export function RunProfiles({
   return (
     <>
       <div className="flex min-w-0 flex-wrap items-center gap-1">
-        <select
-          className={field + " max-w-48"}
-          aria-label="Run profile"
-          disabled={busy}
-          value={current?.id ?? ""}
-          onChange={(e) => {
-            setSelected(e.target.value)
-            setError("")
-            setNotice("")
-          }}
-        >
-          <option value="">Run profile</option>
-          {profiles.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        {confirmation}<div className="w-44 max-w-full"><Choice label="Run profile" placeholder={query.isPending?"Loading profiles…":profiles.length?"Run profile":"No run profiles"} disabled={busy||!profiles.length} value={current?.id??""} options={profiles.map(p=>({value:p.id,label:p.name}))} onChange={v=>{setSelected(v);setError("");setNotice("")}}/></div>
         <Button
           variant="outline"
           size="icon"
@@ -615,6 +572,7 @@ export function RunProfiles({
               running.
             </DialogDescription>
           </DialogHeader>
+          {source.isFetching?<p role="status">Checking repositories…</p>:source.error?<p role="alert">{source.error.message}</p>:source.data?.partial||source.data?.available===false?<p>Git information is incomplete.</p>:null}
           {draft && (
             <ProfileEditor
               value={draft}
@@ -636,10 +594,10 @@ export function RunProfiles({
               <Button
                 variant="destructive"
                 disabled={busy}
-                onClick={() => {
+                onClick={async () => {
                   if (
                     draft.identity &&
-                    window.confirm(
+                    await confirm(
                       "Delete this profile? Services will be kept."
                     )
                   )
@@ -665,3 +623,4 @@ export function RunProfiles({
     </>
   )
 }
+

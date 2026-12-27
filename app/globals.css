@@ -134,3 +134,20 @@
     overflow: clip;
   }
 }
+
+
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--muted-foreground) 48%, transparent) transparent;
+  }
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklab, var(--muted-foreground) 48%, transparent);
+    border-radius: var(--radius);
+  }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted-foreground); }
+  @media (forced-colors: active) {
+    * { scrollbar-color: auto; scrollbar-width: auto; }
+  }
+}
