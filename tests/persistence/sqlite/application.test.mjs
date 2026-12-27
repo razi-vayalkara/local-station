@@ -258,9 +258,17 @@ test("authenticated daemon owns CRUD, ordered commands, revisions and restart of
 
   await connectApplicationDatabase()
   app = createDaemonApp(config)
-  assert.equal((await send("GET", projectPath)).name, "Renamed project")
+  const reviewed = await send("GET", projectPath)
+  assert.equal(reviewed.name, "Renamed project")
+  assert.equal(reviewed.rootPath, project.rootPath)
   await send("DELETE", service)
-  await send("DELETE", projectPath, { keyword: "REMOVE", serviceCount: 0, rootPath: live.root })
+  const confirmation = { keyword: "REMOVE", serviceCount: 0, rootPath: reviewed.rootPath }
+  const stale = await send("DELETE", projectPath, {
+    ...confirmation,
+    rootPath: join(reviewed.rootPath, "stale"),
+  }, 409)
+  assert.equal(stale.code, "PROJECT_HAS_SERVICES")
+  await send("DELETE", projectPath, confirmation)
   await disconnectApplicationDatabase()
 
   await restoreSqliteBackup(
