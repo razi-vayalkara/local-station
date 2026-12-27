@@ -1581,6 +1581,42 @@ async function verifyBrowser() {
     await press(branchLabel)
     await fill('[role="combobox"][aria-label^="Search local branch"]', "dashboard")
     await key("Enter", 13)
+    for (const width of [1280, 390]) {
+      await setViewport(width, width === 1280 ? 800 : 844)
+      await evaluate(`document.querySelector('[aria-label="Source Control"]').scrollIntoView()`)
+      const rows = await evaluate(`[...document.querySelectorAll('[aria-label="Source Control"] article')].map(article => {
+        const controls = [...article.querySelectorAll('button')].filter(button =>
+          button.getAttribute('aria-label')?.startsWith('Local branch for ') ||
+          ['Save preference', 'Switch branch'].includes(button.textContent.trim()))
+        const status = [...article.querySelectorAll('span')].find(el => el.textContent.startsWith('Checked out'))
+        return {
+          boxes: controls.map(button => button.getBoundingClientRect().toJSON()),
+          status: status.getBoundingClientRect().toJSON(),
+          overflow: article.scrollWidth - article.clientWidth,
+        }
+      })`)
+      assert.equal(rows.length, 2)
+      for (const { boxes, status, overflow } of rows) {
+        assert.equal(boxes.length, 3)
+        const [selector, save, change] = boxes
+        assert.ok(boxes.every(box => box.height === selector.height && box.width > 0))
+        assert.ok(boxes.every(box => box.left >= 0 && box.right <= width))
+        assert.equal(overflow, 0)
+        assert.equal(save.top, change.top)
+        assert.ok(save.right <= change.left)
+        if (width === 1280) {
+          assert.equal(selector.top, save.top)
+          assert.ok(selector.right <= save.left)
+        } else {
+          assert.ok(selector.bottom <= save.top)
+        }
+        assert.ok(status.top >= change.bottom)
+        assert.equal(status.left, selector.left)
+      }
+      console.log("Source Control layout passed", width, rows[0].boxes.map(({top,height}) => [top,height]))
+      await capture("15-source-control-" + width)
+    }
+    await setViewport(1280, 800)
     await press("Save preference", '[aria-label="Source Control"] article:last-of-type')
     await waitFor(() => evaluate("document.querySelectorAll('[aria-label=\"Source Control\"] article').length === 2 && [...document.querySelectorAll('[aria-label=\"Source Control\"] article')].every(row => row.innerText.includes('On start · feature/dashboard'))"),"independent branch choices")
     await command("Page.reload", { ignoreCache: true })

@@ -113,18 +113,15 @@ function RepositoryRow({
           Services · {repo.services.map((s) => s.name).join(", ")}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        {confirmation}
-        <div className="w-60 max-w-full">
-          <BranchChoice
-            name={"Local branch for " + repo.root}
-            current={repo.branch}
-            value={target}
-            onChange={setTarget}
-            disabled={disabled}
-            local={repo.local.map((b) => b.name)}
-          />
-        </div>
+      {confirmation}
+      <BranchChoice
+        name={"Local branch for " + repo.root}
+        current={repo.branch}
+        value={target}
+        onChange={setTarget}
+        disabled={disabled}
+        local={repo.local.map((b) => b.name)}
+      >
         <Button
           type="button"
           size="sm"
@@ -155,8 +152,8 @@ function RepositoryRow({
         >
           Switch branch
         </Button>
-      </div>
-      <p className="text-xs break-all text-muted-foreground">
+      </BranchChoice>
+      <p className="text-xs wrap-anywhere text-muted-foreground">
         On start · {repo.preferred ?? "Keep current branch"}. A saved preference
         switches this entire working tree when clean. Explicit profile branches
         take priority.
