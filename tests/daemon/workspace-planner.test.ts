@@ -89,7 +89,7 @@ test("Gold Store suggests local development services and keeps tasks separate", 
   assert.deepEqual(preview.warnings, [])
   const [admin, app, api, docs] = preview.applications
   assert.equal(preview.structure, "multi-repository")
-  assert.equal(admin.suggestions[0].configuration.category, "FRONTEND")
+  assert.equal(admin.suggestions[0].configuration.category, "FULL_STACK")
   assert.deepEqual(admin.suggestions[0].configuration.arguments, ["run", "dev"])
   assert.deepEqual(
     admin.commands.map((c) => c.purpose),

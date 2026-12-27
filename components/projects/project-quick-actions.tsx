@@ -1,4 +1,5 @@
 "use client"
+import {RadioGroup,RadioGroupItem} from "@/components/ui/radio-group"
 
 import { useQuery } from "@tanstack/react-query"
 import { Code, FolderOpen } from "lucide-react"
@@ -97,59 +98,123 @@ export function ProjectQuickActions({ projectId }: { projectId: string }) {
             className="grid min-w-0 gap-4"
             onSubmit={(event) => {
               event.preventDefault()
-              if (selected && !launchingEditor && !query.isFetching && !query.isError) {
+              if (
+                selected &&
+                !launchingEditor &&
+                !query.isFetching &&
+                !query.isError
+              ) {
                 void launchEditor(selected)
               }
             }}
           >
-            {query.isPending && <p role="status" className="text-sm text-muted-foreground">Looking for installed editors…</p>}
-            {query.isError && <p role="alert" className="text-sm text-destructive">{errorMessage(query.error)}</p>}
+            {query.isPending && (
+              <p role="status" className="text-sm text-muted-foreground">
+                Looking for installed editors…
+              </p>
+            )}
+            {query.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                {errorMessage(query.error)}
+              </p>
+            )}
             {query.isSuccess && !editors.length && (
               <p className="text-sm text-muted-foreground">
-                No supported editors were found. Install an editor or put its full .exe path in <code>%LOCALAPPDATA%\DevStation\custom-editor.txt</code>, then refresh.
+                No supported editors were found. Install an editor or put its
+                full .exe path in{" "}
+                <code>%LOCALAPPDATA%\DevStation\custom-editor.txt</code>, then
+                refresh.
               </p>
             )}
             {query.data?.customEditorUnavailable && (
-              <p role="status" className="text-sm text-destructive">The configured custom editor is unavailable. Check its local .exe path and refresh.</p>
+              <p role="status" className="text-sm text-destructive">
+                The configured custom editor is unavailable. Check its local
+                .exe path and refresh.
+              </p>
             )}
             {!query.isError && editors.length > 0 && (
-              <fieldset className="grid max-h-72 gap-2 overflow-y-auto p-1" disabled={launchingEditor}>
+              <fieldset
+                className="grid max-h-72 gap-2 overflow-y-auto p-1"
+                disabled={launchingEditor}
+              >
                 <legend className="sr-only">Installed editors</legend>
-                {editors.map(({ id, icon }) => (
-                  <label key={id} className="flex min-w-0 cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm has-checked:border-primary has-checked:bg-accent">
-                    <input
-                      type="radio"
-                      name="editor"
-                      className="size-4 shrink-0 accent-primary"
-                      checked={selected === id}
-                      onChange={() => setChoice(id)}
-                    />
-                    {icon ? (
-                      <Image src={`data:image/png;base64,${icon}`} alt="" width={24} height={24} unoptimized className="shrink-0" />
-                    ) : (
-                      <Code aria-hidden="true" className="size-6 shrink-0 text-muted-foreground" />
-                    )}
-                    <span>{editorNames[id]}</span>
-                  </label>
-                ))}
+                <RadioGroup
+                  name="editor"
+                  value={selected ?? ""}
+                  onValueChange={(value) =>
+                    setChoice(value as (typeof editors)[number]["id"])
+                  }
+                >
+                  {editors.map(({ id, icon }) => (
+                    <label
+                      key={id}
+                      className="flex min-w-0 cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm has-checked:border-primary has-checked:bg-accent"
+                    >
+                      <RadioGroupItem value={id} />
+                      {icon ? (
+                        <Image
+                          src={`data:image/png;base64,${icon}`}
+                          alt=""
+                          width={24}
+                          height={24}
+                          unoptimized
+                          className="shrink-0"
+                        />
+                      ) : (
+                        <Code
+                          aria-hidden="true"
+                          className="size-6 shrink-0 text-muted-foreground"
+                        />
+                      )}
+                      <span>{editorNames[id]}</span>
+                    </label>
+                  ))}
+                </RadioGroup>
               </fieldset>
             )}
-            {editorError && <p role="alert" className="text-sm text-destructive">{editorError}</p>}
+            {editorError && (
+              <p role="alert" className="text-sm text-destructive">
+                {editorError}
+              </p>
+            )}
             <DialogFooter>
-              <Button type="button" variant="outline" disabled={query.isFetching || launchingEditor} onClick={() => void query.refetch()}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={query.isFetching || launchingEditor}
+                onClick={() => void query.refetch()}
+              >
                 Refresh editors
               </Button>
-              <Button type="submit" disabled={!selected || query.isError || query.isFetching || launchingEditor}>
+              <Button
+                type="submit"
+                disabled={
+                  !selected ||
+                  query.isError ||
+                  query.isFetching ||
+                  launchingEditor
+                }
+              >
                 {launchingEditor ? "Opening…" : "Open project"}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
-      <Button type="button" variant="outline" disabled={openingExplorer} onClick={() => void showInExplorer()}>
-        <FolderOpen /> {openingExplorer ? "Opening Explorer…" : "Show in File Explorer"}
+      <Button
+        type="button"
+        variant="outline"
+        disabled={openingExplorer}
+        onClick={() => void showInExplorer()}
+      >
+        <FolderOpen />{" "}
+        {openingExplorer ? "Opening Explorer…" : "Show in File Explorer"}
       </Button>
-      {explorerError && <p role="alert" className="basis-full text-sm text-destructive">{explorerError}</p>}
+      {explorerError && (
+        <p role="alert" className="basis-full text-sm text-destructive">
+          {explorerError}
+        </p>
+      )}
     </>
   )
 }

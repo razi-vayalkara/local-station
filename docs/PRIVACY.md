@@ -10,6 +10,8 @@ Local Station is designed for a trusted local Windows account. The installed web
 
 ## Network and third-party services
 
+The web service checks the official Local Station GitHub Releases API for updates and requests published notes when the release viewer opens. Requests use fixed repository URLs and omit project data and installation identifiers. The browser can cache public notes and remembers which installed version was dismissed. Setup records the versions involved in a successful upgrade in its private installation directory.
+
 Chrome and user-launched services or PowerShell commands may connect to the network under their own settings and permissions. Legacy migration connects to a PostgreSQL endpoint supplied by the user. Build tools fetch pinned dependencies and assets, including fonts during the build. GitHub handles repository and release activity under its own privacy policy. [Chrome privacy](https://www.google.com/chrome/privacy/) · [GitHub privacy](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)
 
 The loopback design and build configuration do not establish a zero-egress or zero-telemetry guarantee. During release qualification, record observed destinations separately for Setup, the Local Station runtime, Chrome and user-selected actions, and report limitations in the evidence. If Local Station transfers user data to a destination the user did not specify, document that behavior, display the policy in Setup and provide an installation option to disable it. [Windows qualification](WINDOWS_DISTRIBUTION_QUALIFICATION.md)

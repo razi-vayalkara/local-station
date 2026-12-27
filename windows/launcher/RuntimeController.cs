@@ -324,7 +324,32 @@ internal sealed class RuntimeController(LauncherConfiguration configuration, Run
         var listener = WindowsPipe.Listen(bootstrap.Name, identity);
         try
         {
-            var process = OwnedProcess.Create(package.Node, arguments, package.Root, configuration.RuntimeEnvironment(role));
+            var environment = configuration.RuntimeEnvironment(role);
+            if (role == "web")
+            {
+                string version = StrictJson.Text(package.Build, "version", 32);
+                environment["DEVSTATION_INSTALLED_VERSION"] = version;
+                var store = MaintenanceChannel.Store(configuration, identity);
+                try
+                {
+                    string receipt = Path.Combine(store.JournalRoot, "upgrade.json");
+                    if (PrivateFiles.Exists(receipt))
+                    {
+                        using var json = JsonDocument.Parse(store.Files.Read(receipt, 1024));
+                        var transition = json.RootElement;
+                        StrictJson.Fields(transition, "installation", "current", "previous");
+                        if (transition.GetProperty("installation").GetGuid() == configuration.Installation.Id &&
+                            StrictJson.Text(transition, "current", 32) == version)
+                            environment["DEVSTATION_UPGRADED_FROM"] = StrictJson.Text(transition, "previous", 32);
+                    }
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or
+                    InvalidDataException or InvalidOperationException or FormatException or System.ComponentModel.Win32Exception)
+                {
+                    // Optional release notes must never prevent startup.
+                }
+            }
+            var process = OwnedProcess.Create(package.Node, arguments, package.Root, environment);
             var child = new Child(process, TcpOwnership.Client(process, port));
             if (role == "daemon") daemon = child;
             else web = child;

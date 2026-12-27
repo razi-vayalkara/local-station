@@ -365,11 +365,17 @@ export class DaemonClient {
     )
   }
 
-  removeProject(id: string) {
+  removeProject(
+    id: string,
+    confirmation: { keyword: string; serviceCount: number; rootPath: string }
+  ) {
     return this.request(
       `/projects/${encodeURIComponent(id)}`,
       projectRemovalResponseSchema,
-      "DELETE"
+      "DELETE",
+      confirmation,
+      undefined,
+      42000
     )
   }
 

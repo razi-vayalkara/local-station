@@ -269,6 +269,7 @@ export function ProjectDetailsView({
         </div>
         <div className="flex flex-wrap items-center gap-1">
           <ProjectQuickActions key={project.id} projectId={project.id} />
+          <SourceControl key={project.id + "-git"} projectId={project.id} />
           <RescanProject key={project.id + "-rescan"} projectId={project.id} name={project.name} />
           <ProjectTerminalDrawer
             projectId={project.id}
@@ -293,7 +294,6 @@ export function ProjectDetailsView({
           restoreFocus={() => restoreFocus(removeButton.current)}
         />
       </section>
-      <SourceControl key={project.id} projectId={project.id} />
       <ServicesSection
         projectName={project.name}
         projectId={project.id}

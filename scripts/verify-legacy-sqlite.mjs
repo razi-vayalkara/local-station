@@ -111,7 +111,7 @@ try {
   const phase = (expected) => {
     const db = new Database(sqlite, { readonly: true, fileMustExist: true })
     try {
-      assert.equal(db.pragma("user_version", { simple: true }), expected === "staged" ? 0 : 3)
+      assert.equal(db.pragma("user_version", { simple: true }), expected === "staged" ? 0 : 4)
       const state = db.prepare("SELECT phase, firstApplicationWrite FROM CutoverState").get()
       assert.deepEqual(state, { phase: expected, firstApplicationWrite: null })
       assert.equal(db.prepare('SELECT name FROM "Project"').pluck().get(), "Acceptance data")

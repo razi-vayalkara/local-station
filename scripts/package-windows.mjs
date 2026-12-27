@@ -48,6 +48,7 @@ import {
   system32,
 } from "./windows-package-process.mjs"
 import { stageWindowsLauncher } from "./build-windows-launcher.mjs"
+import { releaseNoteVersions } from "../lib/release-notes.ts"
 import { compareWindowsReleaseVersions, windowsReleaseVersion } from "./windows-release-version.mjs"
 
 const root = await realpath(fileURLToPath(new URL("../", import.meta.url)))
@@ -556,6 +557,10 @@ try {
     ) {
       await copy(root, stage, path)
     }
+  }
+  const notes = await releaseNoteVersions(join(root, "release-notes"), metadata.version)
+  for (const version of notes) {
+    await copy(root, stage, `release-notes/${version}.md`)
   }
   await stageNext(stage)
   await copy(root, stage, "LICENSE")

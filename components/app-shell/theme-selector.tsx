@@ -1,6 +1,6 @@
 "use client"
 
-import { Laptop, Moon, Sun, SunMoon } from "lucide-react"
+import { Laptop, MoonStar, SunMedium } from "lucide-react"
 import { useTheme } from "next-themes"
 
 import { Button } from "@/components/ui/button"
@@ -19,8 +19,8 @@ import {
 } from "@/components/ui/tooltip"
 
 const themes = [
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
+  { value: "light", label: "Light", icon: SunMedium },
+  { value: "dark", label: "Dark", icon: MoonStar },
   { value: "system", label: "System", icon: Laptop },
 ]
 
@@ -38,7 +38,8 @@ export function ThemeSelector({ rail = false }: { rail?: boolean }) {
               className={rail ? "size-10 text-muted-foreground" : undefined}
               aria-label="Change theme"
             >
-              <SunMoon aria-hidden="true" />
+              <SunMedium aria-hidden="true" className="size-5 dark:hidden" />
+              <MoonStar aria-hidden="true" className="hidden size-5 dark:block" />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>

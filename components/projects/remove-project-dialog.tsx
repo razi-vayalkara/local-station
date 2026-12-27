@@ -4,6 +4,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { LoaderCircle } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
+import { setPreference, usePreferences } from "@/lib/preferences"
+import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import {
   AlertDialog,
@@ -40,16 +42,28 @@ export function RemoveProjectDialog({
   onOpenChange?: (open: boolean) => void
   restoreFocus?: () => void
 }) {
+  const [keyword, setKeyword] = useState("")
   const [internalOpen, setInternalOpen] = useState(false)
   const open = controlledOpen ?? internalOpen
   const setOpen = onOpenChange ?? setInternalOpen
   const [error, setError] = useState("")
+  const { preferences } = usePreferences()
   const client = useQueryClient()
   const router = useRouter()
   const mutation = useMutation({
-    mutationFn: () => removeProject(project.id),
+    mutationFn: () =>
+      removeProject(project.id, {
+        keyword,
+        serviceCount: project.serviceCount,
+        rootPath: project.rootPath,
+      }),
     onSuccess: async () => {
+      setPreference(
+        "recentProjects",
+        preferences.recentProjects.filter((entry) => entry.id !== project.id)
+      )
       await client.invalidateQueries({ queryKey: projectKeys.all })
+      setKeyword("")
       setOpen(false)
       onRemoved?.()
       if (redirect) router.push("/projects")
@@ -65,11 +79,16 @@ export function RemoveProjectDialog({
     <AlertDialog
       open={open}
       onOpenChange={(next) => {
-        if (!mutation.isPending) setOpen(next)
+        if (!mutation.isPending) {
+          setKeyword("")
+          setError("")
+          setOpen(next)
+        }
       }}
     >
       {children && <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>}
       <AlertDialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto break-words"
         onCloseAutoFocus={(event) => {
           if (!restoreFocus) return
           event.preventDefault()
@@ -79,13 +98,27 @@ export function RemoveProjectDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Remove {project.name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            Removing this project from Local Station does not delete its source
-            files or local project directory.
+            Local Station will stop managed services and remove this
+            registration, {project.serviceCount} service{" "}
+            {project.serviceCount === 1 ? "configuration" : "configurations"},
+            saved variables, run profiles and branch preferences. This cannot be
+            undone. Source files, Git repositories, dependencies and environment
+            files stay on disk.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <p className="truncate font-mono text-xs text-muted-foreground">
           {project.rootPath}
         </p>
+        <label className="grid gap-2 text-sm">
+          Type REMOVE to confirm
+          <Input
+            id="remove-keyword"
+            autoComplete="off"
+            disabled={mutation.isPending}
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+          />
+        </label>
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
@@ -100,14 +133,14 @@ export function RemoveProjectDialog({
           <AlertDialogAction asChild>
             <Button
               variant="destructive"
-              disabled={mutation.isPending}
+              disabled={mutation.isPending || keyword !== "REMOVE"}
               onClick={(event) => {
                 event.preventDefault()
                 mutation.mutate()
               }}
             >
               {mutation.isPending && <LoaderCircle className="animate-spin" />}
-              Remove registration
+              Remove Project
             </Button>
           </AlertDialogAction>
         </AlertDialogFooter>

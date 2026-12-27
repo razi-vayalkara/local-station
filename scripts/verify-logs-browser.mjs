@@ -4092,7 +4092,7 @@ try {
       projectTerminal.instanceId
     )
     assert.equal(
-      (await api(`/api/projects/${projectId}`, { method: "DELETE" })).body.error
+      (await api(`/api/projects/${projectId}`, { method: "DELETE", body: JSON.stringify({ keyword: "REMOVE", rootPath: projectRoot, serviceCount: (await api(`/api/projects/${projectId}`)).body.data.serviceCount }) })).body.error
         .code,
       "PROJECT_HAS_TERMINALS"
     )

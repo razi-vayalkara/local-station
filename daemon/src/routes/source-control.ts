@@ -1,3 +1,7 @@
+import {
+  preferences,
+  preferBranch,
+} from "../../../lib/persistence/working-trees.ts"
 import type { Hono } from "hono"
 import {
   sourceErrors,
@@ -70,6 +74,7 @@ export function registerSourceControl(
         where,
         select: {
           rootPath: true,
+          workspaceImport: true,
           services: {
             select: { id: true, name: true, workingDirectory: true },
           },
@@ -83,7 +88,7 @@ export function registerSourceControl(
         repositories: [],
       }
       if (!exe) {
-        if (input.action === "switch") throw new GitFailure("GIT_UNAVAILABLE")
+        if (input.action !== "status") throw new GitFailure("GIT_UNAVAILABLE")
         return context.json({ ok: true, data })
       }
       const previous = cache.get(rootPath)
@@ -120,6 +125,10 @@ export function registerSourceControl(
       for (const { root } of roots) {
         const repo = verified.get(root)
         if (!repo) continue
+        repo.preferred =
+          preferences(project.workspaceImport?.baseline).find(
+            (p) => p.root.toLowerCase() === root.toLowerCase()
+          )?.target ?? null
         repo.applications = inventory.candidates
           .filter((c) => c.repository === root && !c.documentation)
           .map((c) => c.directory)
@@ -127,6 +136,19 @@ export function registerSourceControl(
           .filter((s) => owner(roots, s.workingDirectory)?.root === root)
           .map(({ id, name }) => ({ id, name }))
         data.repositories.push(repo)
+      }
+      if (input.action === "prefer") {
+        const repo = data.repositories.find((r) => r.id === input.repository)
+        if (
+          !repo ||
+          repo.revision !== input.revision ||
+          (input.target && !repo.local.some((b) => b.name === input.target))
+        )
+          throw new GitFailure("GIT_STALE")
+        await manager.withBranchSwitch(() =>
+          preferBranch(input.projectId, rootPath, repo.root, input.target)
+        )
+        repo.preferred = input.target
       }
       if (input.action === "switch") {
         if (data.partial) throw new GitFailure("GIT_PARTIAL")

@@ -1,5 +1,7 @@
 "use client"
 
+import { SourceControl } from "@/components/projects/source-control"
+
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   Braces,
@@ -282,6 +284,9 @@ export function ServiceControls({
               <Globe />
             </ServiceAction>
           )}
+        {compact && (
+          <SourceControl projectId={service.projectId} service={service} />
+        )}
         {compact && (
           <Tooltip>
             <TooltipTrigger asChild>

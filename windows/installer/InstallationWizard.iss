@@ -85,6 +85,8 @@ begin
     4: Status := 'Preparing Local Station settings';
     5: Status := 'Checking that Local Station is ready to start';
     6: Status := 'Cleaning up installation files';
+    7: Status := 'Stopping Local Station services, terminals and runtime';
+    8: Status := 'Verifying that Local Station has stopped';
   end;
   if (Percent = 0) or (Percent = 100) then
     Log('Setup package phase ' + IntToStr(Phase) + ', progress ' + IntToStr(Percent) + '%.');
@@ -163,7 +165,7 @@ begin
   else if (Code = 'OWNERSHIP_UNCERTAIN') or (Code = 'STALE_OWNERSHIP') or (Code = 'PROBE_CLEANUP') then
     Result := 'Setup cannot verify that the Local Station processes stopped. Contact your Local Station administrator before making further changes.'
   else if Code = 'WORKLOAD_CHANGED' then
-    Result := 'The previous shutdown confirmation is no longer valid. Reopen maintenance to review current services and terminals.'
+    Result := 'The running services or terminals changed. Setup stopped safely. Retry installation when the workload is stable.'
   else if Code = 'MAINTENANCE_UNAVAILABLE' then
     Result := 'Local Station is starting or shutting down. Wait for it to finish, then try maintenance again.'
   else if Code = 'SHUTDOWN_IN_DEVSTATION' then
@@ -378,7 +380,7 @@ begin
     'Setup will install the unsigned Local Station application for your Windows account. ' +
     'Local Station requires Google Chrome.';
   MaintenancePage := CreateInputOptionPage(wpInfoBefore, 'Maintain Local Station', 'Choose a maintenance operation',
-    'Your settings and saved data will be kept.', True, False);
+    'Starting installation will stop Local Station services and close its terminals. Save your work first. Settings and saved data will be kept.', True, False);
   BackupPage := CreateInputQueryPage(MaintenancePage.ID, 'Back up the environment key', 'Choose a recovery passphrase',
     'The backup contains the encrypted key. Store the backup and passphrase separately.');
   BackupPage.Add('Recovery passphrase', True);
@@ -584,9 +586,10 @@ begin
   end
   else if PageID = wpReady then begin
     if MaintenanceMode <> '' then begin
-      Result := AuthorizeMaintenance(WizardDirValue, MaintenanceAction, '');
+      Result := AllowedLocation(WizardDirValue);
 #ifdef InstallFixtureId
-      if not Result and FixtureAuto and FixtureCancel then begin
+      if FixtureAuto and FixtureCancel then begin
+        Result := False;
         Log('Stage E: disposable maintenance cancelled');
         FixtureExit;
       end;
@@ -615,14 +618,26 @@ var
   Reply, Request: String;
 begin
   if MaintenanceMode <> '' then begin
-    Result := 'Confirm maintenance before continuing.';
-    if (MaintenanceConfirmation = '') or not AllowedLocation(WizardDirValue) then Exit;
+    Result := 'Setup could not verify the Local Station installation.';
+    if not AllowedLocation(WizardDirValue) then Exit;
     PreparationPage.Show;
     PreparationPageVisible := True;
     try
       PreparationPage.SetText('Preparing Local Station', 'Checking that Local Station is ready to use.');
       PreparationPage.Animate;
       if not FileExists(ExpandConstant('{tmp}\DevStation-runtime.tar')) then ExtractTemporaryFile('DevStation-runtime.tar');
+      { Obtain a fresh, generation-bound ticket only after Install and extraction.
+        The helper checks the same workload again before requesting shutdown. }
+      PreparationPage.SetText('Checking Local Station services and terminals', 'Verifying the installed runtime.');
+      Reply := Exchange('{"operation":"maint-preview","destination":' + JsonQuote(WizardDirValue) + '}');
+      if JsonValue(Reply, 'ok') <> 'true' then begin
+        Result := ErrorMessage(Reply);
+        Exit;
+      end;
+      MaintenanceConfirmation := JsonValue(Reply, 'confirmation');
+      if MaintenanceConfirmation = '' then Exit;
+      Log('Stage E: automatic shutdown, services ' + JsonValue(Reply, 'services') +
+        ', preparing ' + JsonValue(Reply, 'preparing') + ', terminals ' + JsonValue(Reply, 'terminals'));
       Request := BaseRequest('maint-replace') + ',"version":"{#ProductVersion}","action":' + JsonQuote(MaintenanceAction) +
         ',"archiveSha256":"{#PayloadSha256}","archive":' + JsonQuote(ExpandConstant('{tmp}\DevStation-runtime.tar')) +
         ',"confirmation":' + JsonQuote(MaintenanceConfirmation);

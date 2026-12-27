@@ -1,5 +1,4 @@
-import { findApplicationUpdate, releaseFeedUrl } from "@/lib/application-update"
-import packageMetadata from "@/package.json"
+import { findApplicationUpdate, releaseFeedUrl, runningRelease } from "@/lib/application-update"
 
 export async function GET() {
   try {
@@ -11,7 +10,7 @@ export async function GET() {
     })
     if (!response.ok) throw new Error("Release feed unavailable")
 
-    const update = findApplicationUpdate(await response.json(), packageMetadata.version)
+    const update = findApplicationUpdate(await response.json(), runningRelease().version)
     return Response.json({ update }, { headers: { "Cache-Control": "no-store" } })
   } catch {
     return Response.json({ error: "Unable to check for updates" }, {

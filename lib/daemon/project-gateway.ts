@@ -11,7 +11,7 @@ import {
   projectCreateSchema,
   projectIdSchema,
   projectListResponseSchema,
-  projectRemovalResponseSchema,
+  projectRemovalResponseSchema,removalConfirmation,
   projectResponseSchema,
   projectUpdateSchema,
 } from "../contracts/projects.ts"
@@ -144,7 +144,10 @@ export async function handleProjectGateway(
     } else if (operation.kind === "project-remove") {
       const id = projectIdSchema.safeParse(operation.id)
       if (!id.success) return failure("INVALID_REQUEST", "Project identifier is invalid.", 400)
-      result = await client.removeProject(id.data); schema = projectRemovalResponseSchema
+      const confirmation = await parseBoundedJson(request, removalConfirmation)
+      if (!confirmation?.success)
+        return failure("INVALID_REQUEST", "Type REMOVE to confirm.", 400)
+      result = await client.removeProject(id.data,confirmation.data); schema = projectRemovalResponseSchema
     } else if (operation.kind === "filesystem-roots") {
       result = await client.getFilesystemRoots(); schema = filesystemRootsResponseSchema
     } else if (operation.kind === "filesystem-directories") {
@@ -173,8 +176,8 @@ export async function handleProjectGateway(
         INVALID_SERVICE_DIRECTORY: "Choose a working directory inside this project.",
         PROJECT_NOT_FOUND: "Project not found.",
         PROJECT_ALREADY_EXISTS: "That directory is already registered.",
-        PROJECT_HAS_SERVICES: "Remove configured services before changing or removing this project.",
-        PROJECT_HAS_TERMINALS: "Terminate associated terminals before removing this project.",
+        PROJECT_HAS_SERVICES: "The project changed or shutdown could not be verified. Configuration retained. Refresh and retry.",
+        PROJECT_HAS_TERMINALS: "Terminate associated terminals before moving or removing this project.",
         DIRECTORY_NOT_FOUND: "The directory does not exist.",
         DIRECTORY_NOT_ACCESSIBLE: "The directory is not accessible.",
         INVALID_PROJECT_DIRECTORY: "The selected path is not a directory.",

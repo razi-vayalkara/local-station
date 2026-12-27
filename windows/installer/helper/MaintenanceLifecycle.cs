@@ -195,6 +195,15 @@ internal static partial class SetupHost
                 CheckRegistration(verified, registration.InstallationId, root, displayName, executable, journal.NewVersion, journal.NewVersion);
             SaveInstalledManifest(store, root, journal.NewManifest);
             store.Files.Publish(activationPath, StrictJson.Write(binding), replace: PrivateFiles.Exists(activationPath));
+            // Record only a published forward transition. The launcher ignores a
+            // receipt for another installation or version, including after rollback.
+            if (ReleaseVersion.Parse(journal.NewVersion) > ReleaseVersion.Parse(journal.OldVersion))
+            {
+                string receipt = Path.Combine(store.JournalRoot, "upgrade.json");
+                store.Files.Publish(receipt, StrictJson.Write(new {
+                    installation = registration.InstallationId, previous = journal.OldVersion, current = journal.NewVersion
+                }), replace: PrivateFiles.Exists(receipt));
+            }
             if (PrivateFiles.Exists(retainedPath)) File.Delete(retainedPath);
             string work = Path.Combine(parent, ".ds-maint-" + journal.Work.ToString("N")[..12]);
             if (PrivateFiles.Exists(work))
@@ -228,6 +237,7 @@ internal static partial class SetupHost
             throw new SetupFailure("INSTALLATION_RECOVERY_REQUIRED");
         }
 
+        if (replace && !rollback) ReportPackageProgress(7);
         var running = instances.Read();
         if (running is not null)
         {
@@ -238,9 +248,11 @@ internal static partial class SetupHost
                 throw new SetupFailure(remove ? "MAINTENANCE_UNAVAILABLE" : "WORKLOAD_CHANGED");
         }
         else if (confirmation != "idle") return RejectConfirmation("launcher-stopped");
+        if (replace && !rollback) ReportPackageProgress(8);
         using var launcherLease = await MaintenanceWriterFence.AcquireAsync(store, config, identity, setupLock, stop,
             requireCleanShutdown: running is not null);
         schemaFence = launcherLease;
+        if (replace && !rollback) ReportPackageProgress(8, 100);
         long shutdownMilliseconds = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
         object RejectConfirmation(string reason)
