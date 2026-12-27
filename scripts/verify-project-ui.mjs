@@ -27,6 +27,7 @@ const nextMode = process.env.DEVSTATION_NEXT_MODE === "dev" ? "dev" : "start"
 const headed = process.argv.includes("--headed")
 const releaseUpdate = process.argv.includes("--release-update")
 const releaseNotesOnly = releaseUpdate || process.argv.includes("--release-notes")
+const themeIconsOnly = process.argv.includes("--theme-icons")
 const profileLayoutOnly = process.argv.includes("--profile-layout")
 const smartServiceOnly = process.argv.includes("--smart-service")
 const token = randomBytes(32).toString("base64url")
@@ -1342,7 +1343,7 @@ async function verifyBrowser() {
   daemon = startDaemon()
   start(
     process.execPath,
-    nextMode === "dev" || smartServiceOnly || releaseNotesOnly || profileLayoutOnly || process.argv.includes("--workspace")
+    nextMode === "dev" || smartServiceOnly || releaseNotesOnly || profileLayoutOnly || themeIconsOnly || process.argv.includes("--workspace")
       ? [
           "--experimental-transform-types",
           "scripts/web-server.mjs",
@@ -1463,6 +1464,47 @@ async function verifyBrowser() {
   for (const domain of ["Page", "Runtime", "Network"])
     await command(domain + ".enable")
   console.log("Browser:", (await command("Browser.getVersion")).product)
+  if (themeIconsOnly) {
+    const systemTheme = (value) => command("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-color-scheme", value }],
+    })
+    const checkIcon = async (theme) => {
+      const icon = theme === "dark" ? "moon-star" : "sun-medium"
+      await waitFor(() => evaluate(`(() => {
+        const trigger = document.querySelector('button[aria-label="Change theme"]')
+        if (!trigger || !document.documentElement.classList.contains('${theme}')) return false
+        const visible = [...trigger.querySelectorAll('svg')].filter(el => el.getClientRects().length)
+        return visible.length === 1 && visible[0].classList.contains('lucide-${icon}')
+      })()`), theme + " theme icon")
+    }
+    await setViewport(1280, 800)
+    await systemTheme("light")
+    await navigate("/settings")
+    await see("Appearance and presentation")
+    for (const theme of ["Dark", "Light"]) {
+      await openMenu("Change theme")
+      await chooseMenuItem(theme)
+      await checkIcon(theme.toLowerCase())
+      await openMenu("Change theme")
+      await delay(250)
+      await capture("46-theme-" + theme.toLowerCase())
+      await key("Escape", 27)
+    }
+    await systemTheme("dark")
+    await checkIcon("light")
+    await openMenu("Change theme")
+    await chooseMenuItem("System")
+    await checkIcon("dark")
+    await systemTheme("light")
+    await checkIcon("light")
+    await systemTheme("dark")
+    await checkIcon("dark")
+    await navigate("/projects")
+    await checkIcon("dark")
+    await verifyBrowserTraffic()
+    console.log("Explicit light, dark, live system changes and reload passed")
+    return
+  }
   if (profileLayoutOnly) {
     const create = async (path, body) => {
       const response = await fetch(new URL(path, app), {
