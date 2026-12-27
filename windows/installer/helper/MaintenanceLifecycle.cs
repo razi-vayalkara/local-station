@@ -195,6 +195,15 @@ internal static partial class SetupHost
                 CheckRegistration(verified, registration.InstallationId, root, displayName, executable, journal.NewVersion, journal.NewVersion);
             SaveInstalledManifest(store, root, journal.NewManifest);
             store.Files.Publish(activationPath, StrictJson.Write(binding), replace: PrivateFiles.Exists(activationPath));
+            // Record only a published forward transition. The launcher ignores a
+            // receipt for another installation or version, including after rollback.
+            if (ReleaseVersion.Parse(journal.NewVersion) > ReleaseVersion.Parse(journal.OldVersion))
+            {
+                string receipt = Path.Combine(store.JournalRoot, "upgrade.json");
+                store.Files.Publish(receipt, StrictJson.Write(new {
+                    installation = registration.InstallationId, previous = journal.OldVersion, current = journal.NewVersion
+                }), replace: PrivateFiles.Exists(receipt));
+            }
             if (PrivateFiles.Exists(retainedPath)) File.Delete(retainedPath);
             string work = Path.Combine(parent, ".ds-maint-" + journal.Work.ToString("N")[..12]);
             if (PrivateFiles.Exists(work))

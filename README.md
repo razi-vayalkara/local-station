@@ -58,6 +58,10 @@ Local Station is available for **Windows 11 x64 only**, build 26100 or later. A 
 
 ### Upgrade
 
+Open **Release Notes** in the navigation rail on any page to read published notes. The update notification also links to the offered version. The app reads release metadata from the official Local Station GitHub repository. It displays notes as text, keeps recent notes in the browser for offline reading and never downloads an installer automatically.
+
+After a successful upgrade, Setup records the previous and new versions for the installation. The launcher checks the receipt against the active build. The first launch shows **What's new** until dismissed in that browser profile. New installations, repairs without an upgrade, rollbacks and unknown transitions do not create a new announcement. Clearing browser storage can reset dismissal.
+
 Download and verify the latest installer, then run it under the same Windows account as your existing installation. Select the upgrade option and review any running workloads before confirming. Your projects, SQLite data and encrypted settings are kept. Back up important data beforehand. Existing DevStation installations may retain their original shortcut and Apps & Features display names.
 
 ## Privacy, security and removal

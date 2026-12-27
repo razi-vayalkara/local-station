@@ -25,6 +25,8 @@ const browserPath =
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
 const nextMode = process.env.DEVSTATION_NEXT_MODE === "dev" ? "dev" : "start"
 const headed = process.argv.includes("--headed")
+const releaseUpdate = process.argv.includes("--release-update")
+const releaseNotesOnly = releaseUpdate || process.argv.includes("--release-notes")
 const smartServiceOnly = process.argv.includes("--smart-service")
 const token = randomBytes(32).toString("base64url")
 const children = new Set()
@@ -1339,7 +1341,7 @@ async function verifyBrowser() {
   daemon = startDaemon()
   start(
     process.execPath,
-    nextMode === "dev" || smartServiceOnly
+    nextMode === "dev" || smartServiceOnly || releaseNotesOnly
       ? [
           "--experimental-transform-types",
           "scripts/web-server.mjs",
@@ -1357,7 +1359,7 @@ async function verifyBrowser() {
           "--port",
           app.port,
         ],
-    { ...env, NODE_ENV: nextMode === "dev" ? "development" : "production" }
+    { ...env, ...(releaseUpdate ? {DEVSTATION_INSTALLED_VERSION: "0.1.4"} : releaseNotesOnly ? {DEVSTATION_INSTALLED_VERSION: "0.1.5", DEVSTATION_UPGRADED_FROM: "0.1.4"} : {}), NODE_ENV: nextMode === "dev" ? "development" : "production" }
   )
   const status = () => json(new URL("/api/daemon/status", app))
   await waitFor(
@@ -1460,6 +1462,53 @@ async function verifyBrowser() {
   for (const domain of ["Page", "Runtime", "Network"])
     await command(domain + ".enable")
   console.log("Browser:", (await command("Browser.getVersion")).product)
+  if (releaseNotesOnly) {
+    const dialog = '[role="dialog"]'
+    await setViewport(1280, 800)
+    await navigate("/projects")
+    if (releaseUpdate) {
+      await see("Local Station 0.1.5 is available", dialog)
+      await capture("30-update-link")
+      await press("Release Notes", dialog)
+      await see("Installed · Local Station v0.1.4", dialog)
+      await see("v0.1.5", '[aria-label="Release version"]')
+      await see("Published", dialog)
+      await verifyBrowserTraffic()
+      console.log("Update link selected the offered version separately from the installed version")
+      return
+    }
+    await see("What's new in v0.1.5", dialog)
+    await waitFor(() => evaluate(`/Published|GitHub is unavailable/.test(document.querySelector('[role=dialog]').innerText)`), "Release history loaded")
+    await capture("26-whats-new")
+    await press("Done", dialog)
+    await waitFor(() => evaluate("localStorage.getItem('local-station.whats-new.v0.1.5') === '1'"), "Version dismissed")
+    await navigate("/settings")
+    await see("Appearance and presentation")
+    await waitFor(() => evaluate("document.querySelector('button[aria-label=\"Release Notes\"]') !== null"), "Global release notes")
+    await delay(650)
+    assert.equal(await evaluate("document.body.innerText.includes(\"What's new in v0.1.5\")"), false)
+    const point = await evaluate(`(() => {
+      const box = ${control("Release Notes")}.getBoundingClientRect()
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    })()`)
+    await command("Input.dispatchMouseEvent", { type: "mouseMoved", ...point })
+    await see("Release Notes", '[role="tooltip"]')
+    await delay(200)
+    await capture("27-release-menu")
+    await press("Release Notes")
+    await see("Installed · Local Station v0.1.5", dialog)
+    await waitFor(() => evaluate(`/Published|GitHub is unavailable/.test(document.querySelector('[role=dialog]').innerText)`), "Manual history")
+    await capture("28-release-history")
+    await press("Release version", dialog)
+    await see("v0.1.5", '[role="listbox"]')
+    await delay(250)
+    await capture("29-release-versions")
+    await key("Escape", 27)
+    await key("Escape", 27)
+    await verifyBrowserTraffic()
+    console.log("Version-specific upgrade, dismissal across navigation and manual release history passed")
+    return
+  }
   if (process.argv.includes("--workspace")) {
     const manifest = join(first, "package.json")
     const pkg = JSON.parse(await readFile(manifest, "utf8"))

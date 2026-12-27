@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { GET as notes } from "../../app/api/release-notes/route"
+import { installedRelease, publishedNotes, releaseHistoryUrl } from "../../lib/application-update"
 import { GET } from "../../app/api/application-update/route"
 import { findApplicationUpdate, releaseFeedUrl } from "../../lib/application-update"
 
@@ -46,4 +48,27 @@ test("the route returns a recoverable error if the stable feed is offline or mal
   const response = await GET()
   assert.equal(response.status, 503)
   assert.equal(response.headers.get("Cache-Control"), "no-store")
+})
+
+test("only verified forward transitions announce the actual installed build", () => {
+  for (const prior of [undefined, "", "unknown", "0.1.6", "1.0.0"]) {
+    assert.deepEqual(installedRelease("0.1.5", "0.1.6", prior), { version: "0.1.6", upgraded: false })
+  }
+  assert.deepEqual(installedRelease("0.1.5", undefined, "0.1.4"), {version:"0.1.5",upgraded:false})
+  assert.deepEqual(installedRelease("0.1.5", "0.1.6", "0.1.5"), {version:"0.1.6",upgraded:true})
+  assert.deepEqual(installedRelease("0.1.5", "0.1.6", "0.1.6-rc.1"), {version:"0.1.6",upgraded:true})
+})
+
+test("history ignores drafts, unsafe tags, asset URLs and alternate hosts", async (context) => {
+  const published = { ...release, published_at: "2026-12-27T00:00:00Z", body: "<img src=x> example", html_url: "https://example.com" }
+  const records = [published, {...published, draft:true, tag_name:"v1.0.0"}, {...published,tag_name:"v../other"}, {...published,tag_name:"v0.1.9", body:null}]
+  assert.deepEqual(publishedNotes(records).map(n=>n.version), ["0.1.10","0.1.9"])
+  const feed = context.mock.method(globalThis, "fetch", async () => Response.json(records))
+  const request = new Request("http://localhost/api/release-notes?history=1&url=https://example.com")
+  const result = await (await notes(request)).json()
+  assert.deepEqual(result.releases[0], {version:"0.1.10",notes:published.body,published:published.published_at})
+  assert.equal(feed.mock.calls[0].arguments[0], releaseHistoryUrl+"?per_page=100")
+  assert.equal(feed.mock.calls[0].arguments[1]?.redirect, "error")
+  feed.mock.mockImplementation(async () => {throw new Error("offline")})
+  assert.deepEqual(await (await notes(request)).json(), {offline:true,releases:[]})
 })

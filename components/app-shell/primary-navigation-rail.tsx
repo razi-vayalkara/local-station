@@ -6,7 +6,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 
 import devStationIcon from "@/app/icon.png"
-import { ApplicationUpdateDialog } from "@/components/app-shell/application-update-dialog"
+import { ReleaseNotes } from "@/components/app-shell/release-notes"
 import { ThemeSelector } from "@/components/app-shell/theme-selector"
 import { Button } from "@/components/ui/button"
 import {
@@ -96,7 +96,7 @@ export function PrimaryNavigationRail() {
       </nav>
 
       <div className="mt-auto grid gap-1">
-        <ApplicationUpdateDialog />
+        <ReleaseNotes />
         <ThemeSelector rail />
         <RailLink
           href="/settings"

@@ -11,7 +11,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { ApplicationUpdate } from "@/lib/application-update"
 
-export function ApplicationUpdateDialog() {
+export function ApplicationUpdateDialog({blocked, showNotes}: {blocked: boolean; showNotes: (version:string)=>void}) {
   const [dismissedVersion, setDismissedVersion] = useState<string>()
   const { data: update } = useQuery({
     queryKey: ["application-update"],
@@ -31,7 +31,7 @@ export function ApplicationUpdateDialog() {
   const updateLabel = `Local Station ${update.version} update available`
 
   return (
-    <Dialog open={dismissedVersion !== update.version} onOpenChange={(open) => {
+    <Dialog open={!blocked && dismissedVersion !== update.version} onOpenChange={(open) => {
       setDismissedVersion(open ? undefined : update.version)
     }}>
       <Tooltip>
@@ -61,6 +61,10 @@ export function ApplicationUpdateDialog() {
             {" "}before running the Windows installer.
           </DialogDescription>
         </DialogHeader>
+        <Button variant="outline" onClick={() => {
+          setDismissedVersion(update.version)
+          showNotes(update.version)
+        }}>Release Notes</Button>
         <DialogFooter>
           <DialogClose asChild>
             <Button type="button" variant="outline">Later</Button>
