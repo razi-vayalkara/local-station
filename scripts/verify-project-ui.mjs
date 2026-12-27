@@ -1342,7 +1342,7 @@ async function verifyBrowser() {
   daemon = startDaemon()
   start(
     process.execPath,
-    nextMode === "dev" || smartServiceOnly || releaseNotesOnly || profileLayoutOnly
+    nextMode === "dev" || smartServiceOnly || releaseNotesOnly || profileLayoutOnly || process.argv.includes("--workspace")
       ? [
           "--experimental-transform-types",
           "scripts/web-server.mjs",
@@ -1626,6 +1626,17 @@ async function verifyBrowser() {
       git("add", "package.json")
       git("commit", "-m", "Fixture")
       git("branch", "feature/dashboard")
+      if (cwd === first) {
+        git("remote", "add", "origin", second)
+        const head = git("rev-parse", "HEAD").toString().trim()
+        execFileSync("git", ["-c", "core.hooksPath=NUL", "update-ref", "--stdin"], {
+          cwd, windowsHide: true,
+          input: Array.from({ length: 58 }, (_, i) =>
+            "create refs/remotes/origin/" + (i ? "feature/task-" + i : "main") + " " + head + "\n"
+          ).join(""),
+        })
+        git("branch", "--set-upstream-to=origin/main", "main")
+      }
     }
     await command("Page.addScriptToEvaluateOnNewDocument", {
       source: `const originalFetch = window.fetch.bind(window)
@@ -1790,8 +1801,36 @@ async function verifyBrowser() {
       await openGit(serviceGit, 1)
       await see("Shared working tree", source)
       await see("Dashboard worker", source)
-      await see("On start · feature/dashboard", source)
+      await see("Local branches (2)", source)
+      await see("Remote-tracking branches (58)", source)
+      await see("Remotes (1)", source)
+      await see("On start · Use saved branch", source)
       await see("Checked out · main", source)
+      const summary = await evaluate(`(() => {
+        const row = document.querySelector('[aria-label="Source Control"] article')
+        return { text: row.textContent, expandable: !!row.querySelector('details') }
+      })()`)
+      assert.equal(summary.expandable, false)
+      assert.doesNotMatch(summary.text, /origin|feature\/dashboard/)
+      await capture("44-branch-counts-" + width)
+      const rootBranch = "Branch for " + first
+      await press(rootBranch)
+      const search = '[role="combobox"][aria-label^="Search branch for"]'
+      const list = '[role="listbox"]'
+      await see("Remote-tracking branches (read-only)", list)
+      assert.equal(await evaluate("document.querySelector('[role=option][aria-selected=true]').getAttribute('aria-label')"), "feature/dashboard")
+      assert.equal(await evaluate("document.querySelectorAll('[role=option][aria-disabled=true]').length"), 58)
+      await fill(search, "task-57")
+      await see("origin/feature/task-57", list)
+      await delay(250)
+      await capture("45-remote-search-" + width)
+      await key("Enter", 13)
+      await click(selector('[role="option"][aria-disabled="true"]'), "Read-only remote")
+      await see("origin/feature/task-57", list)
+      await key("Escape", 27)
+      await waitFor(() => evaluate("!document.querySelector('[role=listbox]')"), "Close branch list")
+      assert.equal(await evaluate(control(rootBranch, source) + ".innerText.trim()"), "Saved preference")
+      assert.ok(await evaluate(control("Save preference", source) + ".disabled"))
       assert.ok(await evaluate(control("Switch branch", source) + ".disabled"))
       await capture("17-service-git-" + width)
       await closeGit(serviceGit)
@@ -1818,16 +1857,16 @@ async function verifyBrowser() {
     await setViewport(1280, 800)
     await openGit(projectGit, 2)
     await press("Refresh", dialog)
-    const branchLabel = "Local branch for " + serviceChild
+    const branchLabel = "Branch for " + serviceChild
     await press(branchLabel)
-    await fill('[role="combobox"][aria-label^="Search local branch"]', "dashboard")
+    await fill('[role="combobox"][aria-label^="Search branch for"]', "dashboard")
     await key("Enter", 13)
     for (const width of [1280, 390]) {
       await setViewport(width, width === 1280 ? 800 : 844)
       await evaluate(`document.querySelector('[aria-label="Source Control"]').scrollIntoView()`)
       const rows = await evaluate(`[...document.querySelectorAll('[aria-label="Source Control"] article')].map(article => {
         const controls = [...article.querySelectorAll('button')].filter(button =>
-          button.getAttribute('aria-label')?.startsWith('Local branch for ') ||
+          button.getAttribute('aria-label')?.startsWith('Branch for ') ||
           ['Save preference', 'Switch branch'].includes(button.textContent.trim()))
         const status = [...article.querySelectorAll('span')].find(el => el.textContent.startsWith('Checked out'))
         return {
@@ -1859,7 +1898,7 @@ async function verifyBrowser() {
     }
     await setViewport(1280, 800)
     await press("Save preference", '[aria-label="Source Control"] article:last-of-type')
-    await waitFor(() => evaluate("document.querySelectorAll('[aria-label=\"Source Control\"] article').length === 2 && [...document.querySelectorAll('[aria-label=\"Source Control\"] article')].every(row => row.innerText.includes('On start · feature/dashboard'))"),"independent branch choices")
+    await waitFor(() => evaluate("document.querySelectorAll('[aria-label=\"Source Control\"] article').length === 2 && [...document.querySelectorAll('[aria-label=\"Source Control\"] article')].every(row => row.innerText.includes('On start · Use saved branch') && row.querySelector('button[aria-haspopup=dialog]')?.innerText.trim() === 'Saved preference')"),"independent branch choices")
     const nested = source + " article:last-of-type"
     await press("Switch branch", nested)
     await see("Switch the entire working tree", '[role="alertdialog"]')
@@ -1871,7 +1910,8 @@ async function verifyBrowser() {
     await see("Checked out · main", source + " article:first-of-type")
     await command("Page.reload", { ignoreCache: true })
     await openGit(projectGit, 2)
-    await see("On start · feature/dashboard", nested)
+    await see("On start · Use saved branch", nested)
+    assert.equal(await evaluate(control(branchLabel, nested) + ".innerText.trim()"), "feature/dashboard")
     await see("Checked out · feature/dashboard", nested)
     await capture("13-saved-branches")
     await closeGit(projectGit)

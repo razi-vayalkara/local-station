@@ -9,7 +9,13 @@ import type { DirectoryDiscoveryResult } from "@/lib/contracts/discovery"
 import type { CommandChoice } from "@/lib/services/recommendations"
 import { ArgumentEditor } from "./argument-editor"
 
-type Option = { value: string; label: string; group: string; detail?: string }
+type Option = {
+  value: string
+  label: string
+  group: string
+  detail?: string
+  disabled?: boolean
+}
 
 export function SearchSelector({
   id,
@@ -50,8 +56,9 @@ export function SearchSelector({
   }
   const visible = Array.from(groups.values()).flat()
   const optionId = (index: number) => listId + "-" + index
-  const select = (value: string) => {
-    onSelect(value)
+  const select = (option: Option) => {
+    if (option.disabled) return
+    onSelect(option.value)
     setOpen(false)
   }
 
@@ -126,7 +133,7 @@ export function SearchSelector({
                   ?.scrollIntoView({ block: "nearest" })
               } else if (event.key === "Enter") {
                 event.preventDefault()
-                if (visible[active]) select(visible[active].value)
+                if (visible[active]) select(visible[active])
               } else if (event.key === "Tab") {
                 setOpen(false)
               }
@@ -155,16 +162,17 @@ export function SearchSelector({
                       type="button"
                       role="option"
                       tabIndex={-1}
+                      aria-disabled={option.disabled}
                       aria-selected={selected === option.value}
                       aria-label={option.label}
                       aria-describedby={
                         option.detail ? optionId(index) + "-detail" : undefined
                       }
-                      className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm data-[active=true]:bg-accent"
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm data-[active=true]:bg-accent aria-disabled:cursor-default aria-disabled:text-muted-foreground"
                       data-active={active === index}
                       onPointerMove={() => setActive(index)}
                       onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => select(option.value)}
+                      onClick={() => select(option)}
                     >
                       <span className="min-w-0 flex-1 wrap-anywhere">
                         {option.label}

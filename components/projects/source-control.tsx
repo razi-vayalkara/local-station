@@ -89,7 +89,10 @@ function RepositoryRow({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex min-w-0 items-center gap-2 font-medium">
           <GitBranch className="size-4 shrink-0" />
-          <span className="break-all">{branch(repo)}</span>
+          <span className="break-all" title={repo.root}>
+            {repo.root.split(/[\\/]/).filter(Boolean).at(-1) ?? repo.root}
+          </span>
+          <span className="text-xs font-normal text-muted-foreground">{repo.kind}</span>
         </h3>
         <span
           className={
@@ -101,18 +104,12 @@ function RepositoryRow({
           {labels.join(" · ") || "Clean"}
         </span>
       </div>
-      <p
-        title={repo.root}
-        className="font-mono text-xs break-all text-muted-foreground"
-      >
-        {repo.root.split(/[\\/]/).filter(Boolean).at(-1) ?? repo.root} ·{" "}
-        {repo.kind}
+      <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <span>Local branches ({repo.local.length})</span>
+        <span>Remote-tracking branches ({repo.remote.length})</span>
+        <span>Remotes ({repo.remotes.length})</span>
+        {repo.upstream && <span>{repo.ahead} ahead · {repo.behind} behind</span>}
       </p>
-      {repo.upstream && (
-        <p className="break-all">
-          {repo.upstream} · {repo.ahead} ahead · {repo.behind} behind
-        </p>
-      )}
       {repo.applications.length > 0 && (
         <p className="break-all">
           Applications ·{" "}
@@ -134,8 +131,11 @@ function RepositoryRow({
       )}
       {confirmation}
       <BranchChoice
-        name={"Local branch for " + repo.root}
+        name={"Branch for " + repo.root}
+        remote={repo.remote}
+        preferred={repo.preferred}
         current={repo.branch}
+        status={repo.branch ? "Checked out · " + repo.branch : branch(repo)}
         value={target}
         onChange={setTarget}
         disabled={disabled}
@@ -173,25 +173,11 @@ function RepositoryRow({
         </Button>
       </BranchChoice>
       <p className="text-xs wrap-anywhere text-muted-foreground">
-        On start · {repo.preferred ?? "Keep current branch"}. A saved preference
-        switches this entire working tree when clean. Explicit profile branches
-        take priority.
+        {repo.preferred
+          ? "On start · Use saved branch when the working tree is clean."
+          : "On start · Keep current branch."}{" "}
+        Explicit profile branches take priority.
       </p>
-      <details className="text-xs text-muted-foreground">
-        <summary className="cursor-pointer">
-          Local branches ({repo.local.length}) · Remote-tracking branches (
-          {repo.remote.length})
-        </summary>
-        <p className="mt-2 break-all">
-          Local · {repo.local.map((b) => b.name).join(", ") || "None"}
-        </p>
-        <p className="break-all">
-          Remotes · {repo.remotes.join(", ") || "None"}
-        </p>
-        <p className="break-all">
-          Remote-tracking · {repo.remote.join(", ") || "None"}
-        </p>
-      </details>
     </article>
   )
 }
