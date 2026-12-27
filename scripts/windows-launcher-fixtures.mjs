@@ -6,7 +6,7 @@ import { lstat, readFile, realpath, rm, stat } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { setTimeout as delay } from "node:timers/promises"
-import { controlledEnvironment, powershell, run } from "./windows-package-process.mjs"
+import { controlledEnvironment, powershell, ProcessTimeoutError, run } from "./windows-package-process.mjs"
 
 const provision = fileURLToPath(
   new URL("./provision-windows-launcher-test.ps1", import.meta.url)
@@ -169,6 +169,67 @@ export async function expectMissingRuntime(executable, config, launch) {
     "utf8"
   )
   assert.match(contents, /\bINVALID_RUNTIME\b/)
+}
+
+export async function closeFixtureBrowser(stamp, graceful = true, runCommand = run) {
+  const started = performance.now()
+  const command = `
+    $ErrorActionPreference = 'Stop'
+    $p = Get-Process -Id ([int]$env:DEVSTATION_FIXTURE_BROWSER_PID) -ErrorAction SilentlyContinue
+    if (-not $p) { 'already-exited'; exit 0 }
+    try {
+      $null = $p.Handle
+      if ($p.HasExited -or $p.Path -ne $env:DEVSTATION_FIXTURE_BROWSER_IMAGE -or
+          $p.StartTime.ToUniversalTime().ToFileTimeUtc() -ne [long]$env:DEVSTATION_FIXTURE_BROWSER_CREATED) { 'stamp-no-longer-live'; exit 0 }
+      if (($env:DEVSTATION_FIXTURE_BROWSER_GRACEFUL -ne '1' -or -not $p.CloseMainWindow()) -and -not $p.HasExited) { $p.Kill() }
+      if (-not $p.WaitForExit(5000)) {
+        if (-not $p.HasExited) { $p.Kill() }
+        if (-not $p.WaitForExit(3000)) { throw 'Fixture browser is still running.' }
+      }
+    } catch {
+      if (-not $p.HasExited) { throw }
+    }
+    'exit-verified'
+    exit 0
+  `
+  const close = (requestGraceful) => runCommand(
+    powershell,
+    ["-NoProfile", "-NonInteractive", "-Command", command],
+    {
+      capture: true,
+      // The two in-process exit waits total 8s. Allow startup/module overhead.
+      timeout: 16_000,
+      env: {
+        ...process.env,
+        DEVSTATION_FIXTURE_BROWSER_PID: String(stamp.pid),
+        DEVSTATION_FIXTURE_BROWSER_CREATED: String(stamp.created),
+        DEVSTATION_FIXTURE_BROWSER_IMAGE: stamp.image,
+        DEVSTATION_FIXTURE_BROWSER_GRACEFUL: requestGraceful ? "1" : "0",
+      },
+    }
+  )
+  let result
+  try {
+    result = await close(graceful)
+  } catch (error) {
+    if (!graceful || !(error instanceof ProcessTimeoutError)) throw error
+    // A timed-out GUI close is not proof of exit. Start a fresh bounded
+    // helper which revalidates the original PID, executable and creation time
+    // before forcing only that owned fixture to exit.
+    console.log("Fixture Chrome graceful close timed out; rechecking the stamped process")
+    try {
+      result = await close(false)
+    } catch (fallbackError) {
+      throw new AggregateError([error, fallbackError], "Fixture Chrome close and verified fallback failed")
+    }
+  }
+  assert(
+    ["already-exited", "stamp-no-longer-live", "exit-verified"].includes(result),
+    "Unexpected fixture browser close status"
+  )
+  console.log(
+    `Fixture Chrome close (${graceful ? "warm startup" : "teardown"}): ${result} in ${Math.round(performance.now() - started)} ms`
+  )
 }
 
 export async function withSmokeCleanup(

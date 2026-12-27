@@ -6,10 +6,78 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import {
+  closeFixtureBrowser,
   removeSmokeDirectories,
   withSmokeCleanup,
 } from "../../scripts/windows-launcher-fixtures.mjs"
-import { powershell } from "../../scripts/windows-package-process.mjs"
+import { powershell, ProcessTimeoutError, run } from "../../scripts/windows-package-process.mjs"
+
+test("browser cleanup retries only an expired graceful helper with the original stamp", async () => {
+  const stamp = { pid: 123, created: "12345678901234567", image: "C:\\fixture\\chrome.exe" }
+  const attempts = []
+  await closeFixtureBrowser(stamp, true, async (executable, args, options) => {
+    assert.equal(executable, powershell)
+    assert.equal(options.timeout, 16_000)
+    assert.equal(options.env.DEVSTATION_FIXTURE_BROWSER_PID, String(stamp.pid))
+    assert.equal(options.env.DEVSTATION_FIXTURE_BROWSER_CREATED, stamp.created)
+    assert.equal(options.env.DEVSTATION_FIXTURE_BROWSER_IMAGE, stamp.image)
+    attempts.push(options.env.DEVSTATION_FIXTURE_BROWSER_GRACEFUL)
+    if (attempts.length === 1) throw new ProcessTimeoutError(powershell, options.timeout)
+    return "exit-verified"
+  })
+  assert.deepEqual(attempts, ["1", "0"])
+
+  const denied = new Error("Identity access denied")
+  let calls = 0
+  await assert.rejects(closeFixtureBrowser(stamp, true, async () => {
+    calls++
+    throw denied
+  }), error => error === denied)
+  assert.equal(calls, 1)
+
+  calls = 0
+  await assert.rejects(closeFixtureBrowser(stamp, true, async () => {
+    calls++
+    throw new ProcessTimeoutError(powershell, 16_000)
+  }), error => error instanceof AggregateError && error.errors.length === 2)
+  assert.equal(calls, 2)
+})
+
+test("process runner reports a real deadline as a typed timeout", { skip: process.platform !== "win32", timeout: 10_000 }, async () => {
+  await assert.rejects(
+    run(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { timeout: 200 }),
+    error => error instanceof ProcessTimeoutError && /timed out after 200ms/.test(error.message)
+  )
+})
+
+test("verified timeout fallback refuses a changed process stamp and closes only the owned fixture", { skip: process.platform !== "win32", timeout: 35_000 }, async (t) => {
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+    windowsHide: true,
+    stdio: "ignore",
+  })
+  const exited = once(child, "exit")
+  exited.catch(() => undefined)
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill()
+    await exited
+  })
+  await once(child, "spawn")
+  const stamp = JSON.parse(await run(powershell,
+    ["-NoProfile", "-NonInteractive", "-Command",
+      "$ErrorActionPreference='Stop'; $p=Get-Process -Id ([int]$env:DEVSTATION_TEST_PID); @{pid=$p.Id; created=$p.StartTime.ToUniversalTime().ToFileTimeUtc().ToString(); image=$p.Path}|ConvertTo-Json -Compress"],
+    { capture: true, env: { ...process.env, DEVSTATION_TEST_PID: String(child.pid) } }
+  ))
+  const timeoutThenRun = async (executable, args, options) => {
+    if (options.env.DEVSTATION_FIXTURE_BROWSER_GRACEFUL === "1")
+      throw new ProcessTimeoutError(executable, options.timeout)
+    return run(executable, args, options)
+  }
+  await closeFixtureBrowser({ ...stamp, created: "1" }, true, timeoutThenRun)
+  assert.equal(child.exitCode, null, "A mismatched stamp must not kill the process")
+  assert.equal(child.signalCode, null)
+  await closeFixtureBrowser(stamp, true, timeoutThenRun)
+  await exited
+})
 
 test("smoke cleanup preserves the original test failure and the cleanup failure", async () => {
   const primary = new Error("Warm launcher exited before readiness")
