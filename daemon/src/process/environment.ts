@@ -42,10 +42,15 @@ export function createChildEnvironment(
   }
   for (const [name, value] of Object.entries(overrides)) {
     const wanted = environmentKey(name, platform)
+    // Projects may supply their own database URLs, never inherit the daemon's.
+    const key = name.toUpperCase()
     if (
       isProtectedEnvironmentKey(name) ||
-      (name.toUpperCase() !== "DEVSTATION_TEST_PROFILE" &&
-        runtimeSecret(name.toUpperCase()))
+      (key !== "DATABASE_URL" &&
+        key !== "TEST_DATABASE_URL" &&
+        key !== "DIRECT_URL" &&
+        key !== "DEVSTATION_TEST_PROFILE" &&
+        runtimeSecret(key))
     )
       continue
     for (const inherited of Object.keys(result)) {
