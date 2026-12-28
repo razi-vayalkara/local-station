@@ -338,6 +338,7 @@ async function connectChrome(origin) {
   protocol = { sequence: 0, socket }
   await once(socket, "open")
   await browserCommand("Page.navigate", { url: origin + "/settings" })
+  await eventually(() => evaluate("(()=>{const button=[...document.querySelectorAll('[role=dialog] nav button')].find(el=>el.textContent.trim()==='Runtime'); if(!button)return false; button.click(); return true})()"), "Runtime settings section")
   await eventually(
     () =>
       evaluate(

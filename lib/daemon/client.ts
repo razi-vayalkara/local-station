@@ -33,6 +33,7 @@ import {
   projectListResponseSchema,
   projectRemovalResponseSchema,
   projectResponseSchema,
+  PROJECT_SETUP_TIMEOUT_MS,
   type ProjectCreateInput,
   type ProjectUpdateInput,
 } from "../contracts/projects.ts"
@@ -346,6 +347,12 @@ export class DaemonClient {
   }
 
   createProject(input: ProjectCreateInput) {
+    if ("basePath" in input) {
+      return this.request(
+        "/projects/setup", projectResponseSchema, "POST", input, undefined,
+        PROJECT_SETUP_TIMEOUT_MS + 15_000
+      )
+    }
     return this.request("/projects", projectResponseSchema, "POST", input)
   }
 

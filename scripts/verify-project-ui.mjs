@@ -1479,8 +1479,8 @@ async function verifyBrowser() {
     }
     await setViewport(1280, 800)
     await systemTheme("light")
-    await navigate("/settings")
-    await see("Appearance and presentation")
+    await navigate("/projects")
+    await see("Start")
     for (const theme of ["Dark", "Light"]) {
       await openMenu("Change theme")
       await chooseMenuItem(theme)
@@ -1600,8 +1600,8 @@ async function verifyBrowser() {
     await capture("39-release-file-v016")
     await press("Done", dialog)
     await waitFor(() => evaluate("localStorage.getItem('local-station.whats-new.v0.1.6') === '1'"), "Version dismissed")
-    await navigate("/settings")
-    await see("Appearance and presentation")
+    await navigate("/projects")
+    await see("Start")
     await waitFor(() => evaluate("document.querySelector('button[aria-label=\"Release Notes\"]') !== null"), "Global release notes")
     await delay(650)
     assert.equal(await evaluate("document.body.innerText.includes(\"What's new in v0.1.6\")"), false)
@@ -1688,7 +1688,9 @@ async function verifyBrowser() {
             : originalFetch(input, init)`,
     })
     await setViewport(1280, 800)
-    await navigate("/projects/new")
+    await navigate("/projects")
+    await waitFor(() => evaluate("!!document.querySelector('[data-home-workspace]') && !document.querySelector('[data-home-workspace]').innerText.includes('Loading recent projects')"), "Home ready")
+    await press("Add Existing Project...", "main")
     await fill("#project-path", first)
     await fill("#project-name", "Workspace fixture")
     await see("2 repositories", management)
@@ -1773,7 +1775,7 @@ async function verifyBrowser() {
       )
     }
     await setViewport(1280, 800)
-    await press("Create Project", management)
+    await press("Add Project", management)
     await key("Enter", 13)
     await see("Dashboard", "[data-service-id]")
     assert.equal(
@@ -2052,6 +2054,11 @@ async function verifyBrowser() {
     console.log("Workspace import and repeat rescan passed")
     return
   }
+  if (process.argv.includes("--project-setup")) {
+    await command("Page.addScriptToEvaluateOnNewDocument", {
+      source: "const originalFetch = window.fetch.bind(window); window.fetch = (input, init) => input === '/api/application-update' ? Promise.resolve(Response.json({update:null})) : originalFetch(input, init)",
+    })
+  }
   if (smartServiceOnly) {
     const response = await fetch(new URL("/api/projects", app), {
       method: "POST",
@@ -2117,6 +2124,88 @@ async function verifyBrowser() {
     downloadThroughput: -1,
     uploadThroughput: -1,
   })
+  if (process.argv.includes("--project-setup")) {
+    await setViewport(1440, 900)
+    await press("Settings", "[data-primary-navigation-rail]")
+    await see("Theme", "[role=dialog]")
+    await press("Terminal", "[role=dialog]")
+    await see("Terminal font size", "[role=dialog]")
+    await setViewport(375, 812)
+    assert.ok(
+      await evaluate(
+        "document.querySelector('[aria-label=\"Settings section\"]').getClientRects().length > 0"
+      )
+    )
+    await press("Close", "[role=dialog]")
+    await waitFor(
+      () => evaluate("!document.querySelector('[role=dialog]')"),
+      "settings closed"
+    )
+    await setViewport(1440, 900)
+    await press("Create Project...", "main")
+    await fill("#project-name", "Atlas")
+    await fill("#project-description", "Customer portal and billing API")
+    await press("Project settings", management)
+    await fill("#project-base", fixture)
+    await press("Save path")
+    await see(fixture, management)
+    assert.equal(await valueOf("#project-name"), "Atlas")
+    await capture("single-folder")
+    await press("Nested folders", management)
+    const selectSource = async (mode) => {
+      await press("Repository source 1", management)
+      await click(
+        `[...document.querySelectorAll('[role=option]')].find(item => item.textContent.trim() === ${literal(mode)})`,
+        mode
+      )
+    }
+    await selectSource("Clone")
+    await see("Enter a remote URL to clone.", management)
+    await fill('[aria-label="Remote URL 1"]', "https://example.org/web.git")
+    await capture("nested-folders")
+    await press("Single folder", management)
+    assert.equal(await valueOf('[aria-label="Remote URL 1"]'), "")
+    await key("ArrowRight", 39)
+    await waitFor(() => evaluate("document.querySelector('[role=tab][aria-selected=true]')?.textContent.includes('Nested folders')"), "keyboard layout selection")
+    assert.equal(await valueOf('[aria-label="Remote URL 1"]'), "https://example.org/web.git")
+    await selectSource("Fresh")
+    await see("Fresh + origin", management)
+    await fill('[aria-label="Folder 1"]', "apps/web")
+    await press("Create Project", management)
+    await see("Customer portal and billing API")
+    for (const folder of ["apps/web", "api"])
+      await readFile(join(fixture, "Atlas", folder, ".git", "HEAD"))
+    await navigate("/projects/new")
+    await see(fixture, management)
+    await fill("#project-name", "Standalone")
+    await fill("#project-description", "Single setup fixture")
+    await press("Create Project", management)
+    await see("Single setup fixture")
+    await readFile(join(fixture, "Standalone", ".git", "HEAD"))
+    await navigate("/projects")
+    await waitFor(
+      () =>
+        evaluate(
+          "!!document.querySelector('[data-home-workspace]') && !document.querySelector('[data-home-workspace]').innerText.includes('Loading recent projects')"
+        ),
+      "Home ready"
+    )
+    await press("Add Existing Project...", "main")
+    await fill("#project-name", "Existing")
+    await fill("#project-description", "Existing folder fixture")
+    await fill("#project-path", first)
+    await press("Continue", management)
+    await press("Deselect all", management)
+    await press("Add Project", management)
+    await see("Existing folder fixture")
+    assert.equal(
+      await readFile(join(first, "fixture.txt"), "utf8"),
+      "keep this file"
+    )
+    await verifyBrowserTraffic()
+    console.log("Settings, nested and single project setup passed")
+    return
+  }
   await press("Create Project...", "main")
   await see("Create project", "[data-project-management-dialog]")
   assert.equal(await evaluate("location.pathname"), "/projects")
@@ -2136,7 +2225,7 @@ async function verifyBrowser() {
     "#project-path",
     control("Add Existing Project...", "main")
   )
-  await press("Create Project...", "main")
+  await press("Add Existing Project...", "main")
   await press("Browse")
   const dialog = '[role="dialog"]'
   const pickerDialog =
@@ -2261,7 +2350,7 @@ async function verifyBrowser() {
   })
   await press("Continue",management)
   await press("Deselect all",management)
-  await press("Create Project", management)
+  await press("Add Project", management)
   assert.ok(await evaluate(selector("form button[type=submit]") + ".disabled"))
   await key("Enter", 13)
   await see("Persisted browser description")
@@ -3345,19 +3434,21 @@ async function verifyBrowser() {
     "detail copy"
   )
 
-  await navigate("/projects/new")
+  await navigate("/projects")
+    await waitFor(() => evaluate("!!document.querySelector('[data-home-workspace]') && !document.querySelector('[data-home-workspace]').innerText.includes('Loading recent projects')"), "Home ready")
+    await press("Add Existing Project...", "main")
   await fill("#project-name", "Duplicate")
   await fill("#project-path", first)
   await press("Continue",management)
   await press("Deselect all",management)
-  await press("Create Project", management)
+  await press("Add Project", management)
   await see("That directory is already registered.", "[role=alert]")
   await press("Back",management)
   assert.equal(await valueOf("#project-name"), "Duplicate")
   await fill("#project-name", "Second browser project")
   await fill("#project-path", second)
   await press("Continue",management)
-  await press("Create Project", management)
+  await press("Add Project", management)
   await see("Second browser project", "body")
   await waitFor(
     () =>

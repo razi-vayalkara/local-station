@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation"
 
 import devStationIcon from "@/app/icon.png"
 import { ReleaseNotes } from "@/components/app-shell/release-notes"
+import { SettingsDialog } from "@/components/settings/settings-panel"
 import { ThemeSelector } from "@/components/app-shell/theme-selector"
 import { Button } from "@/components/ui/button"
 import {
@@ -98,14 +99,11 @@ export function PrimaryNavigationRail() {
       <div className="mt-auto grid gap-1">
         <ReleaseNotes />
         <ThemeSelector rail />
-        <RailLink
-          href="/settings"
-          label="Settings"
-          active={activeModule === "settings"}
-          exact={pathname === "/settings"}
-        >
-          <Settings aria-hidden="true" className="size-5" />
-        </RailLink>
+        <SettingsDialog>
+          <Button aria-label="Settings" title="Settings" size="icon" variant="ghost" className="size-10 text-muted-foreground">
+            <Settings aria-hidden="true" className="size-5" />
+          </Button>
+        </SettingsDialog>
       </div>
     </aside>
   )

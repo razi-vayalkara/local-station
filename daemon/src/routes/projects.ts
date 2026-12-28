@@ -1,3 +1,4 @@
+import { setupProject } from "../services/project-setup.ts"
 import { changeProject } from "../services/project-change.ts"
 import { projectState, deleteReviewedProject } from "../../../lib/persistence/project-change.ts"
 import { removalConfirmation } from "../../../lib/contracts/projects.ts"
@@ -15,6 +16,7 @@ import {
 } from "../../../lib/contracts/projects.ts"
 import {
   createProject,
+  findProjectByPath,
   getProject,
   listProjects,
   ProjectPersistenceError,
@@ -74,12 +76,18 @@ export function registerProjectRoutes(app: Hono, terminalManager?: TerminalManag
     return context.json({ ok: true as const, data: { projects: projects.map(summary) } })
   })
 
-  app.post("/projects", async (context) => {
+  app.on("POST", ["/projects", "/projects/setup"], async (context) => {
     try {
       const parsed = projectCreateSchema.safeParse(await readJson(context.req.raw))
       if (!parsed.success) return context.json(errorBody("INVALID_REQUEST", "Project input is invalid.", issues(parsed.error)), 400)
-      const directory = await inspectDirectory(parsed.data.rootPath)
-      const created = await createProject({ ...parsed.data, rootPath: directory.displayPath })
+      const input = parsed.data
+      if (("basePath" in input) !== (context.req.path === "/projects/setup")) {
+        return context.json(errorBody("INVALID_REQUEST", "Invalid project operation."), 400)
+      }
+      const rootPath = "basePath" in input
+        ? await setupProject(input, findProjectByPath)
+        : (await inspectDirectory(input.rootPath)).displayPath
+      const created = await createProject({ name: input.name, description: input.description, rootPath })
       const stored = await getProject(created.id)
       return context.json({ ok: true as const, data: { ...summary(stored!), directoryAvailability: "available" as const } }, 201)
     } catch (error) {
