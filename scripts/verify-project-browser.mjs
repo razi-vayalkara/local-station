@@ -71,7 +71,7 @@ try {
   if (browserRendered) {
     assert.match(projectsDom, new RegExp(`${projectName} updated`)); assert.match(projectsDom, /Search projects/)
     const detailDom = dumpDom(`/projects/${projectId}`); assert.match(detailDom, /Persisted edit/); assert.match(detailDom, /Moved Project/)
-    const registrationDom = dumpDom("/projects/new"); assert.match(registrationDom, /Register Project/); assert.match(registrationDom, /Browse/)
+    const registrationDom = dumpDom("/projects/new"); assert.match(registrationDom, /Create project/); assert.match(registrationDom, /Nested folders/)
   }
   rmSync(secondDirectory, { recursive: true, force: true }); const missing = await api(`/api/projects/${projectId}`); assert.equal(missing.body.data.directoryAvailability, "missing")
   await api(`/api/projects/${projectId}`, { method: "PATCH", body: JSON.stringify({ rootPath: firstDirectory }) }); const removed = await api(`/api/projects/${projectId}`, { method: "DELETE", body: JSON.stringify({ keyword: "REMOVE", rootPath: firstDirectory, serviceCount: 0 }) }); assert.equal(removed.response.status, 200); projectId = undefined; assert.ok(existsSync(join(firstDirectory, "preserved.txt")))

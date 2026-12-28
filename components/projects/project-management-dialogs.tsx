@@ -249,6 +249,7 @@ function ProjectManagementDialog({
       ) && count < 1,
   })
   const creating = target?.kind === "create"
+  const provisioning = creating && !target.focusDirectory
   const title = creating
     ? target.focusDirectory
       ? "Add project"
@@ -265,7 +266,11 @@ function ProjectManagementDialog({
       {target && (
         <DialogContent
           showCloseButton={false}
-          className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] sm:max-w-xl md:has-[[data-configuring]]:max-w-[min(62rem,calc(100vw-2rem))]"
+          className={
+            provisioning
+              ? "max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] rounded-2xl p-5 sm:max-w-3xl sm:p-6"
+              : "max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] sm:max-w-xl md:has-[[data-configuring]]:max-w-[min(62rem,calc(100vw-2rem))]"
+          }
           onPointerDownOutside={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => {
             if (target.restoreFocus) {
@@ -283,9 +288,11 @@ function ProjectManagementDialog({
           <DialogHeader className="pr-8">
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>
-              {creating
-                ? "Register an existing local directory with Local Station. Its contents will not be modified."
-                : "Update the project metadata or choose another existing directory."}
+              {provisioning
+                ? "Start fresh or clone a Git repository into a new project folder."
+                : creating
+                  ? "Register an existing local directory with Local Station. Its contents will not be modified."
+                  : "Update the project metadata or choose another existing directory."}
             </DialogDescription>
           </DialogHeader>
           <Button

@@ -174,6 +174,10 @@ export async function handleProjectGateway(
       const status = code.endsWith("NOT_FOUND") ? 404 : ["PROJECT_ALREADY_EXISTS", "PROJECT_HAS_SERVICES", "PROJECT_HAS_TERMINALS", "PROJECT_ROOT_CHANGED"].includes(code) ? 409 : code === "DIRECTORY_NOT_ACCESSIBLE" ? 403 : code === "DESKTOP_LAUNCH_FAILED" ? 500 : 400
       const messages: Record<string, string> = {
         INVALID_SERVICE_DIRECTORY: "Choose a working directory inside this project.",
+        PROJECT_FOLDER_EXISTS: "That folder already exists. Choose another name or use Add Existing Project.",
+        GIT_NOT_FOUND: "Install Git for Windows and restart Local Station.",
+        GIT_SETUP_FAILED: "Git setup failed. Check the remote URLs and your saved Git credentials or SSH access.",
+        PROJECT_SETUP_FAILED: "Unable to create the project. Check folder permissions and available space.",
         PROJECT_NOT_FOUND: "Project not found.",
         PROJECT_ALREADY_EXISTS: "That directory is already registered.",
         PROJECT_HAS_SERVICES: "The project changed or shutdown could not be verified. Configuration retained. Refresh and retry.",

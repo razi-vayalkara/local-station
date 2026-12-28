@@ -1,12 +1,15 @@
+import { connection } from "next/server"
+import packageMetadata from "@/package.json"
+import { SettingsRuntime } from "@/components/settings/settings-panel"
 import type { Metadata } from "next"
 import { Geist_Mono, Inter } from "next/font/google"
 
 import "./globals.css"
+import { ToastProvider } from "@/components/ui/toast"
 import { AppShell } from "@/components/app-shell/app-shell"
 import { QueryProvider } from "@/components/providers/query-provider"
 import { ThemeProvider } from "@/components/theme-provider"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { ToastProvider } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" })
@@ -22,11 +25,12 @@ export const metadata: Metadata = {
   description: "A workspace for local development projects.",
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  await connection()
   return (
     <html
       lang="en"
@@ -43,7 +47,15 @@ export default function RootLayout({
           <QueryProvider>
             <ToastProvider>
               <TooltipProvider>
-                <AppShell>{children}</AppShell>
+                <SettingsRuntime
+                  value={{
+                    applicationVersion: packageMetadata.version,
+                    launcherManaged:
+                      process.env.DEVSTATION_LAUNCHER_MODE === "1",
+                  }}
+                >
+                  <AppShell>{children}</AppShell>
+                </SettingsRuntime>
               </TooltipProvider>
             </ToastProvider>
           </QueryProvider>
