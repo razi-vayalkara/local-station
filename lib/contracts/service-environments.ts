@@ -28,8 +28,6 @@ export function isProtectedEnvironmentKey(key: string): boolean {
     (name.startsWith("DEVSTATION_") && name !== "DEVSTATION_TEST_PROFILE") ||
     name.startsWith("DAEMON_") ||
     [
-      "DATABASE_URL",
-      "TEST_DATABASE_URL",
       "PGPASSWORD",
       "PATH",
       "PATHEXT",

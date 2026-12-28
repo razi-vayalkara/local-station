@@ -31,6 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import {
   Tooltip,
@@ -108,6 +109,7 @@ export function EnvironmentVariablesDialog({
   const [pending, setPending] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [error, setError] = useState("")
+  const [importNotice, setImportNotice] = useState("")
   const [importOpen, setImportOpen] = useState(false)
   const [importText, setImportText] = useState("")
   const [validation, setValidation] = useState<{
@@ -160,6 +162,7 @@ export function EnvironmentVariablesDialog({
     )
   }
   function importVariables(text: string) {
+    setImportNotice("")
     try {
       if (
         text.length > maxImportSize ||
@@ -167,7 +170,11 @@ export function EnvironmentVariablesDialog({
       ) {
         throw new Error("Import up to 1 MiB of environment text.")
       }
-      const entries = parseEnvironmentImport(text)
+      const { entries, skipped } = parseEnvironmentImport(text)
+      const notice = skipped.length
+        ? `Skipped reserved variables: ${skipped.join(", ")}.`
+        : ""
+      if (!entries.length && notice) throw new Error(notice)
       if (!entries.length)
         throw new Error("Enter at least one KEY=value assignment.")
       if (draft.rows.length + entries.length > 64) {
@@ -201,6 +208,7 @@ export function EnvironmentVariablesDialog({
           visible: false,
         })),
       ])
+      setImportNotice(notice)
       return true
     } catch (cause) {
       setValidation(null)
@@ -213,6 +221,7 @@ export function EnvironmentVariablesDialog({
     }
   }
   async function importFile(file: File) {
+    setImportNotice("")
     setValidation(null)
     if (file.size > maxImportSize) {
       setError("Choose an environment file up to 1 MiB.")
@@ -421,305 +430,320 @@ export function EnvironmentVariablesDialog({
             {serviceName}. Changes apply on the next start or restart.
           </DialogDescription>
         </DialogHeader>
-        <div
-          role="tablist"
-          aria-label="Service environment"
-          className="flex gap-2 border-b pb-2"
+        <Tabs
+          className="min-h-0 min-w-0 flex-1 gap-4"
+          value={selected}
+          onValueChange={(value) => {
+            if (value === "DEVELOPMENT" || value === "TESTING") {
+              setSelected(value)
+              setImportNotice("")
+            }
+          }}
         >
-          {profiles.map((profile) => (
-            <Button
-              key={profile}
-              role="tab"
-              aria-selected={selected === profile}
-              variant={selected === profile ? "secondary" : "ghost"}
-              size="sm"
-              disabled={pending}
-              onClick={() => setSelected(profile)}
-            >
-              {profile === "DEVELOPMENT" ? "Development" : "Testing"}
-              {drafts[profile].dirty ? " •" : ""}
-            </Button>
-          ))}
-        </div>
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto" role="tabpanel">
-          {!loading && (
-            <div className="mb-2 space-y-2">
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                aria-expanded={importOpen}
-                aria-controls="environment-import"
-                disabled={pending}
-                onClick={() => {
-                  setImportOpen(!importOpen)
-                  if (importOpen) setImportText("")
-                }}
-              >
-                <FileUp /> Import variables
-              </Button>
-              {importOpen && (
-                <div
-                  id="environment-import"
-                  className="space-y-3 rounded-lg border p-3"
+          <TabsList
+            variant="line"
+            aria-label="Service environment"
+            className="w-full shrink-0 border-b"
+          >
+            {profiles.map((profile) => (
+              <TabsTrigger key={profile} value={profile} disabled={pending}>
+                {profile === "DEVELOPMENT" ? "Development" : "Testing"}
+                {drafts[profile].dirty ? " •" : ""}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent
+            key={selected}
+            value={selected}
+            className="min-h-0 min-w-0 overflow-y-auto"
+          >
+            {!loading && (
+              <div className="mb-2 space-y-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  aria-expanded={importOpen}
+                  aria-controls="environment-import"
+                  disabled={pending}
+                  onClick={() => {
+                    setImportOpen(!importOpen)
+                    if (importOpen) setImportText("")
+                  }}
                 >
-                  <label className="block space-y-1 text-sm">
-                    <span>Choose an environment file</span>
-                    <Input
-                      type="file"
-                      disabled={pending}
-                      onChange={(event) => {
-                        const file = event.currentTarget.files?.[0]
-                        event.currentTarget.value = ""
-                        if (file) void importFile(file)
-                      }}
-                    />
-                  </label>
-                  <label className="block space-y-1 text-sm">
-                    <span>Paste environment variables</span>
-                    <Textarea
-                      className="max-h-36 font-mono"
-                      placeholder="KEY=value"
-                      autoComplete="off"
-                      spellCheck={false}
-                      disabled={pending}
-                      value={importText}
-                      onChange={(event) => setImportText(event.target.value)}
-                    />
-                  </label>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    type="button"
-                    disabled={pending || !importText.trim()}
-                    onClick={() => {
-                      if (importVariables(importText)) setImportText("")
-                    }}
+                  <FileUp /> Import variables
+                </Button>
+                {importOpen && (
+                  <div
+                    id="environment-import"
+                    className="space-y-3 rounded-lg border p-3"
                   >
-                    Add pasted variables
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-          {loading ? (
-            <p role="status" className="py-6 text-muted-foreground">
-              Loading variables…
-            </p>
-          ) : (
-            <div className="min-w-0 overflow-x-auto rounded-lg border">
-              <table
-                aria-label="Environment variables"
-                className="w-full min-w-[248px] table-fixed text-left text-xs"
-              >
-                <colgroup>
-                  <col className="w-[29%]" />
-                  <col />
-                  <col className="w-[122px]" />
-                </colgroup>
-                <thead className="bg-muted/50 text-muted-foreground">
-                  <tr className="divide-x border-b">
-                    <th scope="col" className="px-2 py-1.5 font-medium">
-                      Variable
-                    </th>
-                    <th scope="col" className="px-2 py-1.5 font-medium">
-                      Value
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-2 py-1.5 text-center font-medium"
+                    <label className="block space-y-1 text-sm">
+                      <span>Choose an environment file</span>
+                      <Input
+                        type="file"
+                        disabled={pending}
+                        onChange={(event) => {
+                          const file = event.currentTarget.files?.[0]
+                          event.currentTarget.value = ""
+                          if (file) void importFile(file)
+                        }}
+                      />
+                    </label>
+                    <label className="block space-y-1 text-sm">
+                      <span>Paste environment variables</span>
+                      <Textarea
+                        className="max-h-36 font-mono"
+                        placeholder="KEY=value"
+                        autoComplete="off"
+                        spellCheck={false}
+                        disabled={pending}
+                        value={importText}
+                        onChange={(event) => setImportText(event.target.value)}
+                      />
+                    </label>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      type="button"
+                      disabled={pending || !importText.trim()}
+                      onClick={() => {
+                        if (importVariables(importText)) setImportText("")
+                      }}
                     >
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="[&>tr]:border-b">
-                  {draft.rows.map((row, index) => {
-                    const field =
-                      currentValidation?.cell?.rowId === row.clientId
-                        ? currentValidation.cell.field
-                        : null
-                    const duplicate = duplicates.has(row.clientId)
-                    const name = row.key || "variable"
-                    const multiline = row.visible && /[\r\n]/.test(row.value)
-                    const ValueInput = multiline ? Textarea : Input
-                    const masked =
-                      row.sensitive &&
-                      row.id &&
-                      !row.changedValue &&
-                      !row.visible
-                    const actions = [
-                      {
-                        id: "visibility",
-                        label: `${row.visible ? "Hide" : "Reveal"} ${name}`,
-                        Icon: row.visible ? EyeOff : Eye,
-                        run: () => void reveal(row),
-                      },
-                      {
-                        id: "lock",
-                        label: `${row.locked ? "Unlock" : "Lock"} ${name}`,
-                        Icon: row.locked ? Lock : LockOpen,
-                        disabled: !!row.id && draft.dirty,
-                        title:
-                          row.id && draft.dirty
-                            ? "Save changes before changing a saved row lock"
-                            : undefined,
-                        run: () => void toggleLock(row),
-                      },
-                      {
-                        id: "remove",
-                        label: `Remove ${name}`,
-                        Icon: Trash2,
-                        disabled: row.locked,
-                        run: () =>
-                          update(
-                            selected,
-                            draft.rows.filter(
-                              (item) => item.clientId !== row.clientId
-                            )
-                          ),
-                      },
-                      {
-                        id: "copy",
-                        label: `Copy ${name}`,
-                        Icon: Clipboard,
-                        run: () => void reveal(row, true),
-                      },
-                    ]
-                    return (
-                      <tr key={row.clientId} className="divide-x">
-                        <td className={row.locked ? "bg-muted/30" : undefined}>
-                          <Input
-                            ref={(input) => {
-                              if (input && newRow.current === row.clientId) {
-                                newRow.current = null
-                                input.focus()
+                      Add pasted variables
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+            {loading ? (
+              <p role="status" className="py-6 text-muted-foreground">
+                Loading variables…
+              </p>
+            ) : (
+              <div className="min-w-0 overflow-x-auto rounded-lg border">
+                <table
+                  aria-label="Environment variables"
+                  className="w-full min-w-[248px] table-fixed text-left text-xs"
+                >
+                  <colgroup>
+                    <col className="w-[29%]" />
+                    <col />
+                    <col className="w-[122px]" />
+                  </colgroup>
+                  <thead className="bg-muted/50 text-muted-foreground">
+                    <tr className="divide-x border-b">
+                      <th scope="col" className="px-2 py-1.5 font-medium">
+                        Variable
+                      </th>
+                      <th scope="col" className="px-2 py-1.5 font-medium">
+                        Value
+                      </th>
+                      <th
+                        scope="col"
+                        className="px-2 py-1.5 text-center font-medium"
+                      >
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="[&>tr]:border-b">
+                    {draft.rows.map((row, index) => {
+                      const field =
+                        currentValidation?.cell?.rowId === row.clientId
+                          ? currentValidation.cell.field
+                          : null
+                      const duplicate = duplicates.has(row.clientId)
+                      const name = row.key || "variable"
+                      const multiline = row.visible && /[\r\n]/.test(row.value)
+                      const ValueInput = multiline ? Textarea : Input
+                      const masked =
+                        row.sensitive &&
+                        row.id &&
+                        !row.changedValue &&
+                        !row.visible
+                      const actions = [
+                        {
+                          id: "visibility",
+                          label: `${row.visible ? "Hide" : "Reveal"} ${name}`,
+                          Icon: row.visible ? EyeOff : Eye,
+                          run: () => void reveal(row),
+                        },
+                        {
+                          id: "lock",
+                          label: `${row.locked ? "Unlock" : "Lock"} ${name}`,
+                          Icon: row.locked ? Lock : LockOpen,
+                          disabled: !!row.id && draft.dirty,
+                          title:
+                            row.id && draft.dirty
+                              ? "Save changes before changing a saved row lock"
+                              : undefined,
+                          run: () => void toggleLock(row),
+                        },
+                        {
+                          id: "remove",
+                          label: `Remove ${name}`,
+                          Icon: Trash2,
+                          disabled: row.locked,
+                          run: () =>
+                            update(
+                              selected,
+                              draft.rows.filter(
+                                (item) => item.clientId !== row.clientId
+                              )
+                            ),
+                        },
+                        {
+                          id: "copy",
+                          label: `Copy ${name}`,
+                          Icon: Clipboard,
+                          run: () => void reveal(row, true),
+                        },
+                      ]
+                      return (
+                        <tr key={row.clientId} className="divide-x">
+                          <td className={row.locked ? "bg-muted/30" : undefined}>
+                            <Input
+                              ref={(input) => {
+                                if (input && newRow.current === row.clientId) {
+                                  newRow.current = null
+                                  input.focus()
+                                }
+                              }}
+                              className={cellInputClass}
+                              aria-label={`Variable key ${index + 1}`}
+                              aria-invalid={duplicate || field === "key"}
+                              aria-describedby={
+                                duplicate
+                                  ? "environment-duplicate-error"
+                                  : field === "key"
+                                    ? "environment-editor-error"
+                                    : undefined
                               }
-                            }}
-                            className={cellInputClass}
-                            aria-label={`Variable key ${index + 1}`}
-                            aria-invalid={duplicate || field === "key"}
-                            aria-describedby={
-                              duplicate
-                                ? "environment-duplicate-error"
-                                : field === "key"
+                              placeholder="KEY"
+                              disabled={row.locked || pending}
+                              value={row.key}
+                              onChange={(event) =>
+                                change(index, { key: event.target.value })
+                              }
+                            />
+                          </td>
+                          <td className={row.locked ? "bg-muted/30" : undefined}>
+                            <ValueInput
+                              className={
+                                multiline
+                                  ? `${cellInputClass} h-20 resize-y py-1`
+                                  : cellInputClass
+                              }
+                              aria-label={`Variable value ${index + 1}`}
+                              aria-invalid={field === "value"}
+                              aria-describedby={
+                                field === "value"
                                   ? "environment-editor-error"
                                   : undefined
-                            }
-                            placeholder="KEY"
-                            disabled={row.locked || pending}
-                            value={row.key}
-                            onChange={(event) =>
-                              change(index, { key: event.target.value })
-                            }
-                          />
-                        </td>
-                        <td className={row.locked ? "bg-muted/30" : undefined}>
-                          <ValueInput
-                            className={
-                              multiline
-                                ? `${cellInputClass} h-20 resize-y py-1`
-                                : cellInputClass
-                            }
-                            aria-label={`Variable value ${index + 1}`}
-                            aria-invalid={field === "value"}
-                            aria-describedby={
-                              field === "value"
-                                ? "environment-editor-error"
-                                : undefined
-                            }
-                            type={
-                              multiline
-                                ? undefined
-                                : row.visible
-                                  ? "text"
-                                  : "password"
-                            }
-                            autoComplete="off"
-                            placeholder={masked ? "Stored secret" : "Value"}
-                            disabled={row.locked || pending}
-                            value={masked ? "" : row.value}
-                            onChange={(event) =>
-                              change(index, {
-                                value: event.target.value,
+                              }
+                              type={
+                                multiline
+                                  ? undefined
+                                  : row.visible
+                                    ? "text"
+                                    : "password"
+                              }
+                              autoComplete="off"
+                              placeholder={masked ? "Stored secret" : "Value"}
+                              disabled={row.locked || pending}
+                              value={masked ? "" : row.value}
+                              onChange={(event) =>
+                                change(index, {
+                                  value: event.target.value,
+                                  changedValue: true,
+                                })
+                              }
+                            />
+                          </td>
+                          <td>
+                            <div className="flex items-center justify-center">
+                              {actions.map(
+                                ({ id, label, Icon, disabled, title, run }) => (
+                                  <Tooltip key={id}>
+                                    <TooltipTrigger asChild>
+                                      <Button
+                                        size="icon-sm"
+                                        variant="ghost"
+                                        type="button"
+                                        aria-label={label}
+                                        title={title}
+                                        disabled={pending || disabled}
+                                        onClick={run}
+                                      >
+                                        <Icon />
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent className="wrap-anywhere">
+                                      {label}
+                                    </TooltipContent>
+                                  </Tooltip>
+                                )
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={3} className="p-1 text-center">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          type="button"
+                          disabled={pending || draft.rows.length >= 64}
+                          onClick={() => {
+                            const clientId = crypto.randomUUID()
+                            newRow.current = clientId
+                            update(selected, [
+                              ...draft.rows,
+                              {
+                                clientId,
+                                key: "",
+                                value: "",
                                 changedValue: true,
-                              })
-                            }
-                          />
-                        </td>
-                        <td>
-                          <div className="flex items-center justify-center">
-                            {actions.map(
-                              ({ id, label, Icon, disabled, title, run }) => (
-                                <Tooltip key={id}>
-                                  <TooltipTrigger asChild>
-                                    <Button
-                                      size="icon-sm"
-                                      variant="ghost"
-                                      type="button"
-                                      aria-label={label}
-                                      title={title}
-                                      disabled={pending || disabled}
-                                      onClick={run}
-                                    >
-                                      <Icon />
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent className="wrap-anywhere">
-                                    {label}
-                                  </TooltipContent>
-                                </Tooltip>
-                              )
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <td colSpan={3} className="p-1 text-center">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        type="button"
-                        disabled={pending || draft.rows.length >= 64}
-                        onClick={() => {
-                          const clientId = crypto.randomUUID()
-                          newRow.current = clientId
-                          update(selected, [
-                            ...draft.rows,
-                            {
-                              clientId,
-                              key: "",
-                              value: "",
-                              changedValue: true,
-                              locked: false,
-                              sensitive: true,
-                              visible: true,
-                            },
-                          ])
-                        }}
-                      >
-                        <Plus /> Add variable
-                      </Button>
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          )}
-          {duplicates.size > 0 && (
-            <p
-              id="environment-duplicate-error"
-              role="alert"
-              className="mt-2 text-xs text-destructive"
-            >
-              Variable names must be unique in this environment.
-            </p>
-          )}
-        </div>
+                                locked: false,
+                                sensitive: true,
+                                visible: true,
+                              },
+                            ])
+                          }}
+                        >
+                          <Plus /> Add variable
+                        </Button>
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+            {duplicates.size > 0 && (
+              <p
+                id="environment-duplicate-error"
+                role="alert"
+                className="mt-2 text-xs text-destructive"
+              >
+                Variable names must be unique in this environment.
+              </p>
+            )}
+          </TabsContent>
+        </Tabs>
+        {importNotice && (
+          <p
+            role="status"
+            className="max-h-20 overflow-auto text-sm break-all text-muted-foreground"
+          >
+            {importNotice}
+          </p>
+        )}
         {(currentValidation || error) && (
           <p
             id="environment-editor-error"

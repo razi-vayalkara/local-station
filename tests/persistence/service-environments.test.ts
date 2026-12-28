@@ -2,11 +2,28 @@ import assert from "node:assert/strict"
 import { randomBytes, randomUUID } from "node:crypto"
 import test from "node:test"
 import { environmentProfileSaveSchema } from "../../lib/contracts/service-environments.ts"
+import { parseEnvironmentImport } from "../../lib/services/parse-environment-import.ts"
 import {
   decryptEnvironmentValue,
   encryptEnvironmentValue,
   EnvironmentKeyError,
 } from "../../lib/persistence/environment-crypto.ts"
+
+test("project database URLs can be imported and saved together", () => {
+  const { entries, skipped } = parseEnvironmentImport(
+    "DATABASE_URL=project\nTEST_DATABASE_URL=project-test\nDIRECT_URL=project-direct\nDEVSTATION_DATABASE_URL=blocked"
+  )
+  assert.deepEqual(skipped, ["DEVSTATION_DATABASE_URL"])
+  const { rows } = environmentProfileSaveSchema.parse({
+    revision: 0,
+    rows: entries.map((entry) => ({ ...entry, sensitive: true, locked: false })),
+  })
+  assert.deepEqual(rows.map(({ key, value }) => [key, value]), [
+    ["DATABASE_URL", "project"],
+    ["TEST_DATABASE_URL", "project-test"],
+    ["DIRECT_URL", "project-direct"],
+  ])
+})
 
 test("environment validation keeps empty and Unicode values while rejecting duplicate and protected keys", () => {
   assert.equal(
