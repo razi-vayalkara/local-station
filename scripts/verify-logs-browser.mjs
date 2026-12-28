@@ -891,7 +891,7 @@ try {
       )
     }
     await away()
-    await evaluate("document.querySelector('a[aria-label=Settings]').focus()")
+    await evaluate("document.querySelector('button[aria-label=Settings]').focus()")
     await command("Input.dispatchKeyEvent", {
       type: "keyDown",
       key: "Tab",
@@ -2839,7 +2839,7 @@ try {
       })
     }
     await openBrowser(join(fixture, "edge-profile"))
-    await navigate("/settings")
+    await navigate("/projects")
     await waitFor(
       () =>
         evaluate(
@@ -3204,7 +3204,7 @@ try {
         await press("Add Project", "[data-projects-contextual-sidebar]")
       else await press("Edit Project", "main")
       await see(
-        kind === "create" ? "Create project" : "Edit project",
+        kind === "create" ? "Add project" : "Edit project",
         "[data-project-management-dialog]"
       )
       assert.equal(await evaluate("location.pathname"), route)
@@ -4327,9 +4327,9 @@ try {
     console.log(
       "Native service picker reopened after selection, containment rejection, cancellation and dialog dismissal."
     )
-    await navigate("/projects/new")
+    await navigate("/projects")
     await command("Page.bringToFront")
-    const createProject = control("Create Project...", "main")
+    const createProject = control("Add Existing Project...", "main")
     await waitFor(
       () => evaluate(`Boolean(${createProject})`),
       "registration action"
@@ -4347,7 +4347,7 @@ try {
       code: "Enter",
       windowsVirtualKeyCode: 13,
     })
-    await see("Create project", registration)
+    await see("Add project", registration)
     assert.equal(
       await evaluate("document.querySelector('#project-path').value"),
       ""
@@ -4422,15 +4422,21 @@ try {
 
     await openBrowser(join(fixture, "edge-profile"))
     await navigate("/settings")
-    await see("Runtime diagnostics", "main")
-    await see("Daemon and database are ready.", "main")
-    await see("Environment managed; credentials are never shown", "main")
+    const settings = '[role="dialog"]'
+    await press("Runtime", settings)
+    await see("Runtime diagnostics", settings)
+    await press("Connection", settings)
+    await see("Daemon and database are ready.", settings)
+    await see("Environment managed; credentials are never shown", settings)
+    await press("Terminal", settings)
     if (nextMode === "dev")
       await waitFor(() => hmrConnected, "development HMR upgrade")
     await choose("document.querySelector('#terminal-font-size')", "16px")
+    await press("Logs",settings)
     await evaluate(
       `[...document.querySelectorAll('label')].find(node=>node.textContent.includes('Wrap log output')).querySelector('[role=switch]').click()`
     )
+    await press("General",settings)
     await waitFor(
       () =>
         evaluate(
@@ -4447,11 +4453,12 @@ try {
       "persisted settings"
     )
     await command("Page.reload")
-    await see("Runtime diagnostics", "main")
+    await waitFor(()=>evaluate("document.querySelector('#file-picker')?.textContent.includes('System Default')"),"restored picker")
+    await press("Terminal",settings)
     await waitFor(
       () =>
         evaluate(
-          "document.querySelector('#terminal-font-size')?.textContent.includes('16px') && document.querySelector('#file-picker')?.textContent.includes('System Default')"
+          "document.querySelector('#terminal-font-size')?.textContent.includes('16px')"
         ),
       "restored settings"
     )
@@ -4470,9 +4477,9 @@ try {
     }
     const registrationDialog = "[data-project-management-dialog]"
     const openRegistration = async () => {
-      await navigate("/projects/new")
-      await press("Create Project...", "main")
-      await see("Create project", registrationDialog)
+      await navigate("/projects")
+      await press("Add Existing Project...", "main")
+      await see("Add project", registrationDialog)
     }
     const registrationText = `document.querySelector(${literal(registrationDialog)})?.innerText`
     await openRegistration()

@@ -45,11 +45,93 @@ export const projectListResponseSchema = successEnvelopeSchema(
   z.object({ projects: z.array(projectSummarySchema) })
 )
 export const projectResponseSchema = successEnvelopeSchema(projectDetailsSchema)
-export const projectCreateSchema = z.object({
+const folderSegment = z
+  .string()
+  .min(1)
+  .max(120)
+  .refine(
+    (value) =>
+      value === value.trim() &&
+      !/[<>:"/\\|?*\x00-\x1f]/.test(value) &&
+      !value.endsWith(".") &&
+      !/^(?:\.git|con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?:\.|$)/i.test(
+        value
+      ),
+    "Use a valid Windows folder name."
+  )
+
+const repositorySchema = z
+  .object({
+    folder: z.string().max(240),
+    mode: z.enum(["fresh", "clone"]),
+    remote: z
+      .string()
+      .trim()
+      .max(2048)
+      .refine(
+        (value) =>
+          !value ||
+          /^(?:(?:https:\/\/|ssh:\/\/(?:git@)?)[a-z0-9][a-z0-9.-]*(?::\d{1,5})?\/|git@[a-z0-9][a-z0-9.-]*:)[a-z0-9_~.][a-z0-9_~./%-]*$/i.test(
+            value
+          ),
+        "Use an HTTPS or SSH Git URL without embedded credentials."
+      ),
+  })
+  .strict()
+  .refine(
+    (r) => r.mode !== "clone" || !!r.remote,
+    "Enter a remote URL to clone."
+  )
+
+export const projectSetupSchema = z
+  .object({
+    name: folderSegment,
+    description: projectDescriptionSchema.optional().default(null),
+    basePath: windowsAbsolutePathSchema,
+    layout: z.enum(["single", "nested"]),
+    repositories: z.array(repositorySchema).min(1).max(20),
+  })
+  .strict()
+  .superRefine(({ layout, repositories }, ctx) => {
+    if (layout === "single") {
+      if (repositories.length !== 1 || repositories[0]?.folder !== "")
+        ctx.addIssue({
+          code: "custom",
+          message: "A single repository belongs at the project root.",
+        })
+      return
+    }
+    const seen: string[] = []
+    for (const repo of repositories) {
+      const parts = repo.folder.split(/[\\/]/)
+      if (parts.some((part) => !folderSegment.safeParse(part).success)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Enter relative folder names, for example apps/web.",
+        })
+        return
+      }
+      const key = parts.join("/").toUpperCase() + "/"
+      if (seen.some((path) => key.startsWith(path) || path.startsWith(key))) {
+        ctx.addIssue({
+          code: "custom",
+          message:
+            "Repository folders must be distinct and cannot contain each other.",
+        })
+        return
+      }
+      seen.push(key)
+    }
+  })
+export type ProjectSetup = z.output<typeof projectSetupSchema>
+export const PROJECT_SETUP_TIMEOUT_MS = 240_000
+
+export const registrationSchema = z.object({
   name: projectNameSchema,
   description: projectDescriptionSchema.optional().default(null),
   rootPath: windowsAbsolutePathSchema,
 }).strict()
+export const projectCreateSchema = z.union([registrationSchema,projectSetupSchema])
 export const projectUpdateSchema = z
   .object({
     name: projectNameSchema.optional(),

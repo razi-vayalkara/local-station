@@ -4,6 +4,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { LoaderCircle } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useEffect, useState, useRef } from "react"
+import { usePreferences } from "@/lib/preferences"
+import {
+  RepositorySetup,
+  FolderPreview,
+  useProjectSetup,
+} from "./repository-setup"
+import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -49,7 +56,10 @@ export function ProjectForm({
   const [description, setDescription] = useState(project?.description ?? "")
   const [error, setError] = useState("")
   const moving = !!project && rootPath.trim() !== project.rootPath
-  const wizard = !project || moving
+  const provisioning = !project && !focusDirectory
+  const { preferences } = usePreferences()
+  const setup = useProjectSetup(name, description, preferences.projectBasePath)
+  const wizard = (!project && focusDirectory) || moving
   const [second, setSecond] = useState(false)
   const pending = useRef(false)
   const workspace = useWorkspaceReview(
@@ -63,11 +73,16 @@ export function ProjectForm({
   const invalid =
     draft && selected.filter((r) => Object.keys(errors(draft, r)).length)
   const dirty =
+    (provisioning && setup.dirty) ||
     name !== (project?.name ?? "") ||
     rootPath !== (project?.rootPath ?? "") ||
     description !== (project?.description ?? "")
   const mutation = useMutation({
     mutationFn: async () => {
+      if (provisioning) {
+        if (!setup.result.success) throw new Error("Invalid project")
+        return createProject(setup.result.data)
+      }
       const input: {
         name: string
         description: string | null
@@ -116,7 +131,7 @@ export function ProjectForm({
   )
   const disabled =
     !name.trim() ||
-    !rootPath.trim() ||
+    (provisioning ? !setup.result.success : !rootPath.trim()) ||
     mutation.isPending ||
     (wizard &&
       (!(draft || (canRegisterManually && manual)) ||
@@ -163,80 +178,95 @@ export function ProjectForm({
           {second && draft ? (
             <WorkspaceReview draft={draft} change={workspace.change} />
           ) : (
-            <>
-              <div className="grid gap-2">
-                <label htmlFor="project-name" className="text-sm font-medium">
-                  Project name
-                </label>
-                <Input
-                  id="project-name"
-                  value={name}
-                  maxLength={120}
-                  onChange={(event) => {
-                    setName(event.target.value)
-                    setNameEdited(true)
-                  }}
-                  required
-                />
-              </div>
-              <div className="grid gap-2">
-                <label htmlFor="project-path" className="text-sm font-medium">
-                  Project directory
-                </label>
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+            <div
+              className={
+                provisioning
+                  ? "grid min-w-0 gap-5 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"
+                  : "grid min-w-0 gap-3"
+              }
+            >
+              <div className="grid min-w-0 content-start gap-3">
+                <div className="grid gap-2">
+                  <Label htmlFor="project-name" className="text-sm font-medium">
+                    Project name
+                  </Label>
                   <Input
-                    id="project-path"
-                    autoFocus={focusDirectory}
-                    value={rootPath}
-                    onChange={(event) => changePath(event.target.value)}
+                    id="project-name"
+                    value={name}
+                    maxLength={120}
+                    onChange={(event) => {
+                      setName(event.target.value)
+                      setNameEdited(true)
+                    }}
                     required
-                    className="font-mono"
-                    placeholder="C:\\work\\project"
-                  />
-                  <FolderBrowse
-                    value={rootPath}
-                    onSelect={selectRoot}
-                    disabled={mutation.isPending}
                   />
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Enter an existing absolute local Windows directory.
-                </p>
+                {!provisioning && (
+                  <div className="grid gap-2">
+                    <Label
+                      htmlFor="project-path"
+                      className="text-sm font-medium"
+                    >
+                      Project directory
+                    </Label>
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                      <Input
+                        id="project-path"
+                        autoFocus={focusDirectory}
+                        value={rootPath}
+                        onChange={(event) => changePath(event.target.value)}
+                        required
+                        className="font-mono"
+                        placeholder="C:\\work\\project"
+                      />
+                      <FolderBrowse
+                        value={rootPath}
+                        onSelect={selectRoot}
+                        disabled={mutation.isPending}
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Enter an existing absolute local Windows directory.
+                    </p>
+                  </div>
+                )}
+                <div className="grid gap-2">
+                  <Label
+                    htmlFor="project-description"
+                    className="text-sm font-medium"
+                  >
+                    Description{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (optional)
+                    </span>
+                  </Label>
+                  <Textarea
+                    id="project-description"
+                    value={description}
+                    maxLength={2000}
+                    onChange={(event) => setDescription(event.target.value)}
+                    className="max-h-32 min-h-16"
+                  />
+                </div>
+                {provisioning && <RepositorySetup setup={setup} />}
               </div>
-              <div className="grid gap-2">
-                <label
-                  htmlFor="project-description"
-                  className="text-sm font-medium"
-                >
-                  Description{" "}
-                  <span className="font-normal text-muted-foreground">
-                    (optional)
-                  </span>
-                </label>
-                <Textarea
-                  id="project-description"
-                  value={description}
-                  maxLength={2000}
-                  onChange={(event) => setDescription(event.target.value)}
-                  className="max-h-32 min-h-16"
-                />
-              </div>
+              {provisioning && <FolderPreview setup={setup} />}
               {wizard && <Summary state={workspace} />}
               {canRegisterManually && (
-                <label className="flex items-center gap-2">
+                <Label className="flex items-center gap-2">
                   <Checkbox
                     checked={manual}
                     onCheckedChange={(v) => setManual(v === true)}
                   />
                   Register the directory without services
-                </label>
+                </Label>
               )}
               {wizard && rootPath && !workspace.valid && (
                 <p role="alert" className="text-destructive">
                   Enter an absolute Windows path.
                 </p>
               )}
-            </>
+            </div>
           )}
         </fieldset>
         {second && !!invalid?.length && (

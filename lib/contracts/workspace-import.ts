@@ -6,7 +6,7 @@ import { workspaceEnvironmentSchema } from "./workspace-environment.ts"
 import { z } from "zod"
 import { successEnvelopeSchema } from "./api.ts"
 import { discoveryLimits, discoveryResultSchema } from "./discovery.ts"
-import { projectCreateSchema, windowsAbsolutePathSchema } from "./projects.ts"
+import { registrationSchema, windowsAbsolutePathSchema } from "./projects.ts"
 import { serviceCreateSchema } from "./services.ts"
 
 export const workspaceScanSchema = z.strictObject({
@@ -206,7 +206,7 @@ export const workspaceImportSchema = z
           rows.filter((r) => r.profile).length <= 32
       )
       .optional(),
-    project: projectCreateSchema,
+    project: registrationSchema,
     applications: z
       .array(
         z.strictObject({

@@ -9,6 +9,7 @@ import type { DaemonConfig } from "./config/environment.ts"
 import { DAEMON_VERSION } from "./config/environment.ts"
 import { readBuildIdentity } from "../../lib/build-identity.ts"
 import { securityMiddleware } from "./middleware/security.ts"
+import { PROJECT_SETUP_TIMEOUT_MS } from "../../lib/contracts/projects.ts"
 import { registerProjectRoutes } from "./routes/projects.ts"
 import { registerProfiles } from "./routes/run-profiles.ts"
 import { registerSourceControl } from "./routes/source-control.ts"
@@ -85,6 +86,7 @@ export function createDaemonApp(
     config.requestTimeoutMs,
     new HTTPException(504, { message: "The request exceeded its deadline." })
   )
+  const setupTimeout = timeout(PROJECT_SETUP_TIMEOUT_MS + 10_000)
   const launchTimeoutMs = config.requestTimeoutMs + DISCOVERED_RUN_STARTUP_MS
   const launchTimeout = timeout(
     launchTimeoutMs,
@@ -94,6 +96,7 @@ export function createDaemonApp(
   const workspaceTimeout = timeout(40000, new HTTPException(504, { message: "Workspace request timed out." }))
   app.use("*", (context, next) => {
     const { method, path } = context.req
+    if (method === "POST" && path === "/projects/setup") return setupTimeout(context,next)
     if (method === "POST" && path === "/run-profiles") return profileTimeout(context, next)
     if(method==="POST" && ["/source-control","/workspace-scans","/workspace-imports","/workspace-installs"].includes(path))return workspaceTimeout(context,next)
     if (

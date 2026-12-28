@@ -527,25 +527,6 @@ try {
     "existing project dialog focus"
   )
   assert.equal(await evaluate("document.activeElement?.id"), "project-path")
-  await activateButton("Cancel")
-  await waitFor(
-    () =>
-      evaluate("!document.querySelector('[data-project-management-dialog]')"),
-    "existing project dialog closure"
-  )
-  assert.equal(await evaluate("location.pathname"), "/projects")
-
-  await navigate("/projects/new")
-  await waitFor(
-    () =>
-      evaluate("!!document.querySelector('[data-project-management-dialog]')"),
-    "legacy create dialog"
-  )
-  assert.ok(
-    await evaluate(
-      "document.querySelector('main')?.innerText.includes('Your local development workspace.')"
-    )
-  )
   await activateButton("Browse")
   await waitFor(
     () =>
@@ -580,6 +561,25 @@ try {
         "!document.querySelector('[role=dialog]:has([aria-label=\"Absolute directory path\"])') && !!document.querySelector('[data-project-management-dialog]')"
       ),
     "nested picker closure"
+  )
+  await activateButton("Cancel")
+  await waitFor(
+    () =>
+      evaluate("!document.querySelector('[data-project-management-dialog]')"),
+    "existing project dialog closure"
+  )
+  assert.equal(await evaluate("location.pathname"), "/projects")
+
+  await navigate("/projects/new")
+  await waitFor(
+    () =>
+      evaluate("!!document.querySelector('[data-project-management-dialog]')"),
+    "legacy create dialog"
+  )
+  assert.ok(
+    await evaluate(
+      "document.querySelector('main')?.innerText.includes('Your local development workspace.')"
+    )
   )
   await activateButton("Cancel")
   await waitFor(

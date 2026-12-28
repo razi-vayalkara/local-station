@@ -5,6 +5,10 @@ import path from "node:path"
 import { normalizeWindowsProjectPath } from "../../../lib/persistence/paths.ts"
 
 export type FilesystemErrorCode =
+  | "GIT_NOT_FOUND"
+  | "GIT_SETUP_FAILED"
+  | "PROJECT_FOLDER_EXISTS"
+  | "PROJECT_SETUP_FAILED"
   | "DIRECTORY_NOT_FOUND"
   | "DIRECTORY_NOT_ACCESSIBLE"
   | "INVALID_PROJECT_DIRECTORY"
