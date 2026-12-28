@@ -12,10 +12,23 @@ export const serviceIdSchema = z.uuid()
 export const serviceCategorySchema = z.enum([
   "FRONTEND",
   "BACKEND",
+  "FULL_STACK",
   "DATABASE",
   "WORKER",
   "CUSTOM",
 ])
+export const serviceCategoryLabels = {
+  FRONTEND: "Frontend",
+  BACKEND: "Backend",
+  FULL_STACK: "Full Stack",
+  DATABASE: "Database",
+  WORKER: "Worker",
+  CUSTOM: "Custom",
+} satisfies Record<ServiceCategory, string>
+export const serviceCategoryOptions = serviceCategorySchema.options.map((value) => ({
+  value,
+  label: serviceCategoryLabels[value],
+}))
 export const portStrategySchema = z.enum([
   "ENVIRONMENT_VARIABLE",
   "COMMAND_ARGUMENT",

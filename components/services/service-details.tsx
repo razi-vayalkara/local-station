@@ -1,5 +1,6 @@
 "use client"
 
+import { serviceCategoryLabels } from "@/lib/contracts/services"
 import { ServiceBranch } from "@/components/projects/source-control"
 
 import { useQuery } from "@tanstack/react-query"
@@ -176,9 +177,7 @@ export function ServiceDetailsView({
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field
             label="Category"
-            value={
-              item.category.charAt(0) + item.category.slice(1).toLowerCase()
-            }
+            value={serviceCategoryLabels[item.category]}
           />
           <Field
             label="Status"

@@ -559,11 +559,13 @@ export async function verifyInstallerLifecycle({
         }
         const acceptance = await state()
         const binding = JSON.parse(await readFile(marker, "utf8"))
+        const upgradeReceipt = join(original.root, "Config", "Setup", "upgrade.json")
+        assert.equal(await exists(upgradeReceipt), false)
         assert.equal(binding.runtimeRoot, install)
         assert.equal(binding.database, undefined)
         const receiptFile = await fileForFixture()
         const cleanDatabase = new Database(receiptFile, { readonly: true, fileMustExist: true })
-        try { assert.equal(cleanDatabase.pragma("user_version", { simple: true }), 3) } finally { cleanDatabase.close() }
+        try { assert.equal(cleanDatabase.pragma("user_version", { simple: true }), 4) } finally { cleanDatabase.close() }
         assert.equal(binding.manifestSha256, payload.stagedManifestSha256)
         assert.equal(acceptance.displayName, scope)
         assert.equal(acceptance.location, install)
@@ -618,7 +620,7 @@ export async function verifyInstallerLifecycle({
                 ...fields,
               }) + "\n"
             )
-            const stop = setTimeout(() => result.kill(), 10_000)
+            const stop = setTimeout(() => result.kill(), operation === "maint-sqlite-backup" ? 120_000 : 10_000)
             try {
               await completed
               return JSON.parse(output)
@@ -679,6 +681,7 @@ export async function verifyInstallerLifecycle({
           let upgradeMilliseconds
           let recoveryMilliseconds
           let rollbackMilliseconds
+          const instance = join(original.root, "State", "instance.json")
           let selectedBinding = binding
           if (upgrade && !compatibleOnly) {
             const failed = await begin("readiness-failed", {
@@ -712,6 +715,7 @@ export async function verifyInstallerLifecycle({
               mode: "rollback",
             })
             await rollback.observe("Stage E: disposable rollback verified")
+            assert.equal(await exists(upgradeReceipt), false)
             assert(
               await waitFor(() => active.process.exitCode !== null, 30_000)
             )
@@ -794,6 +798,11 @@ export async function verifyInstallerLifecycle({
               JSON.parse(await readFile(marker, "utf8")),
               selectedBinding
             )
+            const transition = JSON.parse(await readFile(upgradeReceipt, "utf8"))
+            assert.equal(transition.previous, manifest.build.version)
+            assert.equal(transition.current, upgrade.manifest.build.version)
+            assert.equal(transition.installation, binding.installationId)
+            console.log("Installed upgrade receipt verified", transition.previous, "to", transition.current)
             const oldInstaller = await begin("downgrade", { maintain: true })
             await oldInstaller.observe(
               "Stage E: disposable downgrade rejected",
@@ -801,6 +810,21 @@ export async function verifyInstallerLifecycle({
             )
             await oldInstaller.exited
             if (compatibleOnly) {
+              const installed = await startInstalledRuntime()
+              const response = await fetch(`http://127.0.0.1:${installed.webPort}/api/release-notes`, {
+                redirect: "error", signal: AbortSignal.timeout(8000),
+              })
+              assert.deepEqual(await response.json(), {version: upgrade.manifest.build.version, upgraded: true})
+              const preview = await fixtureHelper("maint-preview", {destination: install})
+              assert.equal(preview.state, "active")
+              const backup = await fixtureHelper("maint-sqlite-backup", {
+                destination: install, confirmation: preview.confirmation,
+                manifestSha256: selectedBinding.manifestSha256,
+              })
+              assert.equal(backup.state, "backed-up")
+              assert.equal((await liveLauncher.exit)[0], 0)
+              await closeOwnedBrowser()
+              console.log("Upgraded launcher reported the installed release and completed a verified backup.")
               assert.equal(await sha256(configPath), initialConfiguration)
               assert.equal(await sha256(privateSecrets), initialSecrets)
               assert.equal(await sha256(key.backupFile), keyBackupDigest)
@@ -822,7 +846,6 @@ export async function verifyInstallerLifecycle({
               return
             }
           }
-          const instance = join(original.root, "State", "instance.json")
           async function startInstalledRuntime() {
             const child = spawn(launcher, [], {
               cwd: install,
@@ -1109,6 +1132,35 @@ export async function verifyInstallerLifecycle({
             JSON.parse(await readFile(instance, "utf8")).generation,
             activeIdentity.generation
           )
+          assert.doesNotMatch(await cancellation.logs(), /automatic shutdown|starting maint-replace/)
+          if (retentionOnly) {
+            console.log("Cancelled before Install. Managed service and PowerShell session still running.")
+            // Enable maintenance detection and exercise the regular Install path.
+            const replacement = await begin("automatic-shutdown", { maintain: true })
+            await replacement.observe("Stage E: automatic shutdown")
+            await replacement.observe("Stage E: verified replacement readiness")
+            await replacement.observe("activation committed", 240_000)
+            assert.equal(await replacement.exited, 0)
+            const report = await replacement.logs()
+            assert.match(report, /automatic shutdown, services 1, preparing 0, terminals 1[\s\S]*phase 7, progress 0%[\s\S]*phase 8, progress 100%[\s\S]*verified replacement readiness/)
+            assert.equal((await liveLauncher.exit)[0], 0)
+            assert(!(await exists(instance)))
+            for (const pid of [servicePid, terminalPid])
+              assert.throws(() => process.kill(pid, 0), {code: "ESRCH"})
+            assert.equal(unrelated.exitCode, null)
+            assert.equal(await sha256(configPath), initialConfiguration)
+            assert.equal(await sha256(privateSecrets), initialSecrets)
+            assert.equal(await sha256(key.backupFile), keyBackupDigest)
+            assert.equal(await readFile(profileFile, "utf8"), fixture)
+            assert.equal(await exists(upgradeReceipt), false)
+            const retained = new Database(await fileForFixture(), { readonly: true, fileMustExist: true })
+            try {
+              assert.equal(retained.prepare("SELECT name FROM Service WHERE id=? AND projectId=?").pluck().get(service.id,job.id), service.name)
+              assert.deepEqual(retained.pragma("foreign_key_check"), [])
+            } finally { retained.close() }
+            console.log("Automatic shutdown verified. Service, PowerShell session and owned runtime stopped.")
+            console.log("Unrelated process survived. Service record, settings, key backup and profile retained.")
+          }
           const afterRepair = await state()
           const uninstaller =
             afterRepair.uninstaller?.match(/^"([^"\r\n]+)"$/)?.[1]
@@ -1298,6 +1350,10 @@ export async function verifyInstallerLifecycle({
           try {
             occupiedPort.listen(activeIdentity.webPort, "127.0.0.1")
             await once(occupiedPort, "listening")
+            const refused = await fixtureHelper("maint-preview", { destination: install })
+            assert.equal(refused.code, "OWNERSHIP_UNCERTAIN")
+            assert(occupiedPort.listening)
+            console.log("Unverified listener blocked automatic shutdown and remained running.")
             const uncertain = await fixtureHelper("maint-uninstall", {
               destination: install,
               confirmation: "idle",
@@ -1550,7 +1606,7 @@ export async function verifyInstallerLifecycle({
           assert.equal(backup.state, "backed-up", JSON.stringify(backup))
           origin = await startRuntime()
           await call("DELETE", item)
-          await call("DELETE", path)
+          await call("DELETE", path, { keyword: "REMOVE", serviceCount: 0, rootPath: project.rootPath })
           const restored = await pause("maint-sqlite-restore", {
             backupId: backup.backupId,
           })

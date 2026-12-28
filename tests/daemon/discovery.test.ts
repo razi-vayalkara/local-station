@@ -109,6 +109,7 @@ test("unsaved browser discovery rejects delayed results for another directory or
     executables: [],
     recommendations: {
       FRONTEND: null,
+      FULL_STACK: null,
       BACKEND: null,
       DATABASE: null,
       WORKER: null,
@@ -895,6 +896,7 @@ test("discovery pins the saved project root before scanning a registered service
             "dev",
           ])
           assert.equal(recommendRunCommand(withPnpm, "DATABASE"), undefined)
+          assert.deepEqual(recommendRunCommand(withPnpm, "FULL_STACK")?.args, ["run", "dev"])
           assert.equal(recommendRunCommand(withPnpm, "BACKEND"), undefined)
           assert.equal(recommendRunCommand(withPnpm, "WORKER"), undefined)
           assert.equal(

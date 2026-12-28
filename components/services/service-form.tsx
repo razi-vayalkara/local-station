@@ -25,6 +25,7 @@ import {
   executableSchema,
   preCommandsUpdateSchema,
   serviceCreateSchema,
+  serviceCategoryOptions,
   type PreCommandInput,
   type PortStrategy,
   type ServiceCategory,
@@ -56,14 +57,6 @@ import {
   ServiceDirectoryDiscovery,
   useDirectoryDiscovery,
 } from "./service-directory-discovery"
-
-const categories: Array<[ServiceCategory, string]> = [
-  ["FRONTEND", "Frontend"],
-  ["BACKEND", "Backend"],
-  ["DATABASE", "Database"],
-  ["WORKER", "Worker"],
-  ["CUSTOM", "Custom"],
-]
 
 type Draft = {
   name: string
@@ -369,7 +362,7 @@ export function ServiceFormDialog({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {categories.map(([value, label]) => (
+                    {serviceCategoryOptions.map(({ value, label }) => (
                       <SelectItem key={value} value={value}>
                         {label}
                       </SelectItem>

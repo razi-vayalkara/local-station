@@ -1,3 +1,8 @@
+import { changeProject } from "../services/project-change.ts"
+import { projectState, deleteReviewedProject } from "../../../lib/persistence/project-change.ts"
+import { removalConfirmation } from "../../../lib/contracts/projects.ts"
+import type {ProcessManager} from "../process/manager.ts"
+import { ProcessControlError } from "../process/errors.ts"
 import type { Hono } from "hono"
 import { projectActionSchema } from "../../../lib/contracts/project-actions.ts"
 
@@ -13,7 +18,6 @@ import {
   getProject,
   listProjects,
   ProjectPersistenceError,
-  removeProject,
   updateProject,
   type ProjectRecord,
 } from "../../../lib/persistence/projects.ts"
@@ -64,7 +68,7 @@ async function readJson(request: Request): Promise<unknown> {
   }
 }
 
-export function registerProjectRoutes(app: Hono, terminalManager?: TerminalManager) {
+export function registerProjectRoutes(app: Hono, terminalManager?: TerminalManager, manager?: ProcessManager) {
   app.get("/projects", async (context) => {
     const projects = await listProjects()
     return context.json({ ok: true as const, data: { projects: projects.map(summary) } })
@@ -150,14 +154,64 @@ export function registerProjectRoutes(app: Hono, terminalManager?: TerminalManag
 
   app.delete("/projects/:id", async (context) => {
     const id = projectIdSchema.safeParse(context.req.param("id"))
-    if (!id.success) return context.json(errorBody("INVALID_REQUEST", "Project identifier is invalid."), 400)
+    if (!id.success)
+      return context.json(
+        errorBody("INVALID_REQUEST", "Project identifier is invalid."),
+        400
+      )
     try {
-      if (terminalManager) await terminalManager.withProjectRemoval(id.data, () => removeProject(id.data))
-      else await removeProject(id.data)
-      return context.json({ ok: true as const, data: { id: id.data, removed: true as const } })
+      const confirm = removalConfirmation.safeParse(
+        await context.req.json().catch(() => null)
+      )
+      if (!confirm.success || !manager || !terminalManager)
+        return context.json(
+          errorBody("INVALID_REQUEST", "Confirm project removal."),
+          400
+        )
+      const existing = await getProject(id.data)
+      if (!existing)
+        return context.json(
+          errorBody("PROJECT_NOT_FOUND", "Project not found."),
+          404
+        )
+      const { project, revision } = await projectState(id.data)
+      if (
+        confirm.data.rootPath !== project.rootPath ||
+        confirm.data.serviceCount !== project.services.length
+      )
+        throw new ProjectPersistenceError(
+          "PROJECT_HAS_SERVICES",
+          "Review project changes."
+        )
+      await changeProject(
+        id.data,
+        manager,
+        terminalManager,
+        async () => project.services.map((s) => s.id),
+        async () => {
+          context.req.raw.signal.throwIfAborted()
+          await deleteReviewedProject(id.data, revision)
+          for (const service of project.services)
+            manager.forgetServiceLogs(service.id)
+        }
+      )
+      return context.json({
+        ok: true as const,
+        data: { id: id.data, removed: true as const },
+      })
     } catch (error) {
-      if (error instanceof TerminalManagerError) return context.json(errorBody(error.code, error.message), 409)
-      if (error instanceof ProjectPersistenceError) return context.json(errorBody(error.code, error.message), statusFor(error))
+      if (error instanceof ProcessControlError)
+        return context.json(
+          errorBody("PROJECT_HAS_SERVICES", "Wait for startup to finish."),
+          409
+        )
+      if (error instanceof TerminalManagerError)
+        return context.json(errorBody(error.code, error.message), 409)
+      if (error instanceof ProjectPersistenceError)
+        return context.json(
+          errorBody(error.code, error.message),
+          statusFor(error)
+        )
       throw error
     }
   })

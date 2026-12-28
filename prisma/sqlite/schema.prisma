@@ -13,6 +13,7 @@ datasource db {
 enum ServiceCategory {
   FRONTEND
   BACKEND
+  FULL_STACK
   WORKER
   DATABASE
   CUSTOM

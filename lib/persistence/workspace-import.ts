@@ -1,3 +1,6 @@
+import { relocate } from "./project-change.ts"
+import { encryptEnvironmentValue } from "./environment-crypto.ts"
+import { profileConfig } from "../contracts/run-profiles.ts"
 import { randomUUID } from "node:crypto"
 import type {
   WorkspaceImport,
@@ -70,36 +73,102 @@ export async function saveWorkspace(
     .filter((r) => applications.some((a) => a.repositoryId === r.id))
     .map(({ id, rootPath }) => ({ id, rootPath }))
   try {
-    // Prisma nested writes commit the registration, receipt and every service atomically.
-    const project = await getApplicationDatabase().project.create({
-      data: {
-        ...input.project,
-        ...normalizeWindowsProjectPath(preview.rootPath),
-        workspaceImport: {
-          create: {
-            requestId: input.requestId,
-            requestDigest,
-            revision: preview.revision,
-            baseline: { applications, repositories },
-          },
-        },
-        services: {
-          create: serviceRows.map(
-            ({ id, configuration: { preCommands, ...config } }) => ({
-              id,
-              ...config,
-              preCommands: {
-                create: preCommands.map((command, position) => ({
-                  ...command,
-                  position,
-                })),
-              },
-            })
-          ),
+    const preferences = (input.branches ?? []).map(({ repository, target }) => {
+      const repo = preview.repositories.find((r) => r.id === repository)
+      if (!repo?.local?.includes(target)) throw new ImportConflict()
+      return { root: repo.rootPath, target }
+    })
+    const settings = (name: string) =>
+      input.settings?.find((s) => s.name === name)
+    const steps = serviceRows
+      .filter((s) => settings(s.configuration.name)?.profile)
+      .map(({ id, configuration }) => ({
+        serviceId: id,
+        dependsOn: [],
+        environment: settings(configuration.name)!.environment,
+        command: null,
+        port: null,
+        healthCheck: false,
+      }))
+    const data = {
+      ...input.project,
+      runProfiles: steps.length
+        ? {
+            create: {
+              name: "Workspace",
+              nameKey: "workspace",
+              configuration: profileConfig.parse({ steps, branches: [] }),
+            },
+          }
+        : undefined,
+      ...normalizeWindowsProjectPath(preview.rootPath),
+      workspaceImport: {
+        create: {
+          requestId: input.requestId,
+          requestDigest,
+          revision: preview.revision,
+          baseline: { applications, repositories, preferences },
         },
       },
-      select: { id: true },
-    })
+      services: {
+        create: serviceRows.map(
+          ({ id, configuration: { preCommands, ...config } }) => ({
+            id,
+            ...config,
+            environmentVariables: {
+              create:
+                settings(config.name)?.variables.rows.map((row, position) => {
+                  const variableId = randomUUID()
+                  const environment = settings(config.name)!.environment
+                  return {
+                    id: variableId,
+                    key: row.key,
+                    normalizedKey: row.key.toUpperCase(),
+                    environment,
+                    position,
+                    sensitive: true,
+                    locked: false,
+                    encryptedValue: encryptEnvironmentValue(
+                      id,
+                      environment,
+                      variableId,
+                      row.key,
+                      row.value ?? ""
+                    ),
+                  }
+                }) ?? [],
+            },
+            preCommands: {
+              create: preCommands.map((command, position) => ({
+                ...command,
+                position,
+              })),
+            },
+          })
+        ),
+      },
+    }
+    const db = getApplicationDatabase()
+    const move = preview.move
+    if (
+      move &&
+      (!input.move?.confirmed ||
+        input.move.revision !== move.revision ||
+        input.move.projectId !== move.projectId ||
+        steps.length)
+    )
+      throw new ImportConflict()
+    if (input.move && !move) throw new ImportConflict()
+    const project = move
+      ? await db.$transaction(async (tx) => {
+          await relocate(tx, move)
+          return tx.project.update({
+            where: { id: move.projectId },
+            data,
+            select: { id: true },
+          })
+        })
+      : await db.project.create({ data, select: { id: true } })
     return project.id
   } catch (error) {
     if (

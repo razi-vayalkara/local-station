@@ -74,7 +74,7 @@ try {
     const registrationDom = dumpDom("/projects/new"); assert.match(registrationDom, /Register Project/); assert.match(registrationDom, /Browse/)
   }
   rmSync(secondDirectory, { recursive: true, force: true }); const missing = await api(`/api/projects/${projectId}`); assert.equal(missing.body.data.directoryAvailability, "missing")
-  await api(`/api/projects/${projectId}`, { method: "PATCH", body: JSON.stringify({ rootPath: firstDirectory }) }); const removed = await api(`/api/projects/${projectId}`, { method: "DELETE", body: "{}" }); assert.equal(removed.response.status, 200); projectId = undefined; assert.ok(existsSync(join(firstDirectory, "preserved.txt")))
+  await api(`/api/projects/${projectId}`, { method: "PATCH", body: JSON.stringify({ rootPath: firstDirectory }) }); const removed = await api(`/api/projects/${projectId}`, { method: "DELETE", body: JSON.stringify({ keyword: "REMOVE", rootPath: firstDirectory, serviceCount: 0 }) }); assert.equal(removed.response.status, 200); projectId = undefined; assert.ok(existsSync(join(firstDirectory, "preserved.txt")))
   await stop(daemon); daemon = undefined; if (browserRendered) assert.match(dumpDom("/projects"), /Projects unavailable/)
   daemon = startDaemon(); await waitFor(async () => (await api("/api/daemon/status")).body.data?.state === "connected")
   if (browserRendered) { const recoveredDom = dumpDom("/projects"); assert.match(recoveredDom, /No projects yet/); assert.ok(!recoveredDom.includes(token)) }
@@ -84,7 +84,7 @@ try {
   console.log("daemon_recovery=true; daemon_token_exposed=false")
   console.log(`browser_render=${browserRendered ? "passed" : "skipped_headless_browser_crash"}`)
 } finally {
-  if (projectId) { try { await api(`/api/projects/${projectId}`, { method: "DELETE", body: "{}" }) } catch {} }
+  if (projectId) { try { await api(`/api/projects/${projectId}`, { method: "DELETE", body: JSON.stringify({ keyword: "REMOVE", rootPath: firstDirectory, serviceCount: 0 }) }) } catch {} }
   await stop(daemon); await stop(next)
   if (fixtureRoot.startsWith(`${realpathSync(tmpdir())}${sep}`) && basename(fixtureRoot).startsWith("devstation-pr04-")) rmSync(fixtureRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
 }

@@ -1,7 +1,7 @@
 import "dotenv/config"
 
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
+import { spawn,execFileSync } from "node:child_process"
 import { randomBytes, randomUUID } from "node:crypto"
 import {
   mkdir,
@@ -25,6 +25,10 @@ const browserPath =
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
 const nextMode = process.env.DEVSTATION_NEXT_MODE === "dev" ? "dev" : "start"
 const headed = process.argv.includes("--headed")
+const releaseUpdate = process.argv.includes("--release-update")
+const releaseNotesOnly = releaseUpdate || process.argv.includes("--release-notes")
+const themeIconsOnly = process.argv.includes("--theme-icons")
+const profileLayoutOnly = process.argv.includes("--profile-layout")
 const smartServiceOnly = process.argv.includes("--smart-service")
 const token = randomBytes(32).toString("base64url")
 const children = new Set()
@@ -802,7 +806,10 @@ async function verifySmartService(id, projectPath, dialog, manual) {
   })
   await measurePreCommands(0)
   await setViewport(375, 667)
+  await evaluate("(" + control("Run executable", dialog) + ").scrollIntoView({block: 'center'})")
+  await delay(300)
   await press("Run executable", dialog)
+  await delay(400)
   const executablePopup = '[role="dialog"][aria-label="Run executable options"]'
   await waitFor(
     () =>
@@ -816,6 +823,7 @@ async function verifySmartService(id, projectPath, dialog, manual) {
   })()`),
     "narrow executable popover containment and focus"
   )
+  await capture("14-narrow-popup")
   await key("Escape", 27)
   await waitFor(
     () => evaluate("!" + selector(executablePopup)),
@@ -982,12 +990,25 @@ async function verifySmartService(id, projectPath, dialog, manual) {
     3
   )
   await fill("#service-name", "Browser UI service")
+  async function selectCategory(label, captureOptions = false) {
+    await evaluate("document.querySelector('#service-category').closest('[role=dialog]').scrollTop = 0")
+    await click(selector("#service-category"), "Service category")
+    await see("Full Stack", '[role="listbox"]')
+    if (captureOptions) {
+      await delay(250)
+      await capture("24-full-stack-selection")
+    }
+    await click(`[...document.querySelectorAll('[role=option]')].find(option => option.innerText.trim() === ${literal(label)})`, label)
+    await see(label, "#service-category")
+  }
+  await selectCategory("Full Stack", true)
   await press("Create service", dialog)
   await see("Browser UI service")
   await waitFor(
     () => evaluate("!document.querySelector('[role=dialog]')"),
     "service creation dismissal"
   )
+  await see("Full Stack", "[data-service-id]")
   await press("View details for Browser UI service", "main")
   await waitFor(
     () =>
@@ -1005,6 +1026,7 @@ async function verifySmartService(id, projectPath, dialog, manual) {
     async () => (await json(savedUrl))?.data,
     "persisted service configuration"
   )
+  assert.equal(saved.category, "FULL_STACK")
   assert.deepEqual(saved.arguments, ["run", "dev"])
   assert.deepEqual(
     saved.preCommands.map(({ executable, arguments: args }) => [
@@ -1019,6 +1041,9 @@ async function verifySmartService(id, projectPath, dialog, manual) {
   )
   await navigate(detailWithPreCommands)
   await see("Pre-commands")
+  await see("Full Stack", "[data-service-details]")
+  await see("Next.js", "[data-service-details]")
+  await capture("25-full-stack-detail")
   const runtimeOperation = (url) =>
     fetch(url, { method: "POST", headers: { "X-DevStation-CSRF": "1" } })
   const runtime = async () =>
@@ -1228,15 +1253,19 @@ async function verifySmartService(id, projectPath, dialog, manual) {
     await rowKeys(),
     saved.preCommands.map(({ id }) => "pre-" + id)
   )
+  await see("Full Stack", "#service-category")
+  await selectCategory("Backend")
   await evaluate(control("Reorder pre-command 1", dialog) + ".focus()")
   await key("ArrowDown", 40)
   await press("Save changes", dialog)
   await waitFor(async () => {
     const current = (await json(savedUrl))?.data
-    return current?.preCommands[1]?.id === saved.preCommands[0].id
+    return current?.category === "BACKEND" && current.preCommands[1]?.id === saved.preCommands[0].id
   }, "reordered command persistence")
   await press("Edit service", overview)
   await see("Edit service", dialog)
+  await see("Backend", "#service-category")
+  await selectCategory("Full Stack")
   for (let index = 3; index > 0; index--)
     await press(`Remove pre-command ${index}`, dialog)
   await waitFor(
@@ -1248,6 +1277,7 @@ async function verifySmartService(id, projectPath, dialog, manual) {
     () => evaluate("!document.querySelector('[role=dialog]')"),
     "service edit dismissal"
   )
+  assert.equal((await json(savedUrl)).data.category, "FULL_STACK")
   assert.deepEqual((await json(savedUrl)).data.preCommands, [])
   await waitFor(
     () => evaluate(`document.activeElement === (${editOverview})`),
@@ -1313,7 +1343,7 @@ async function verifyBrowser() {
   daemon = startDaemon()
   start(
     process.execPath,
-    nextMode === "dev" || smartServiceOnly
+    nextMode === "dev" || smartServiceOnly || releaseNotesOnly || profileLayoutOnly || themeIconsOnly || process.argv.includes("--workspace")
       ? [
           "--experimental-transform-types",
           "scripts/web-server.mjs",
@@ -1331,7 +1361,7 @@ async function verifyBrowser() {
           "--port",
           app.port,
         ],
-    { ...env, NODE_ENV: nextMode === "dev" ? "development" : "production" }
+    { ...env, ...(releaseUpdate ? {DEVSTATION_INSTALLED_VERSION: "0.1.4"} : releaseNotesOnly ? {DEVSTATION_INSTALLED_VERSION: "0.1.6", DEVSTATION_UPGRADED_FROM: "0.1.5"} : {}), NODE_ENV: nextMode === "dev" ? "development" : "production" }
   )
   const status = () => json(new URL("/api/daemon/status", app))
   await waitFor(
@@ -1434,11 +1464,222 @@ async function verifyBrowser() {
   for (const domain of ["Page", "Runtime", "Network"])
     await command(domain + ".enable")
   console.log("Browser:", (await command("Browser.getVersion")).product)
+  if (themeIconsOnly) {
+    const systemTheme = (value) => command("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-color-scheme", value }],
+    })
+    const checkIcon = async (theme) => {
+      const icon = theme === "dark" ? "moon-star" : "sun-medium"
+      await waitFor(() => evaluate(`(() => {
+        const trigger = document.querySelector('button[aria-label="Change theme"]')
+        if (!trigger || !document.documentElement.classList.contains('${theme}')) return false
+        const visible = [...trigger.querySelectorAll('svg')].filter(el => el.getClientRects().length)
+        return visible.length === 1 && visible[0].classList.contains('lucide-${icon}')
+      })()`), theme + " theme icon")
+    }
+    await setViewport(1280, 800)
+    await systemTheme("light")
+    await navigate("/settings")
+    await see("Appearance and presentation")
+    for (const theme of ["Dark", "Light"]) {
+      await openMenu("Change theme")
+      await chooseMenuItem(theme)
+      await checkIcon(theme.toLowerCase())
+      await openMenu("Change theme")
+      await delay(250)
+      await capture("46-theme-" + theme.toLowerCase())
+      await key("Escape", 27)
+    }
+    await systemTheme("dark")
+    await checkIcon("light")
+    await openMenu("Change theme")
+    await chooseMenuItem("System")
+    await checkIcon("dark")
+    await systemTheme("light")
+    await checkIcon("light")
+    await systemTheme("dark")
+    await checkIcon("dark")
+    await navigate("/projects")
+    await checkIcon("dark")
+    await verifyBrowserTraffic()
+    console.log("Explicit light, dark, live system changes and reload passed")
+    return
+  }
+  if (profileLayoutOnly) {
+    const create = async (path, body) => {
+      const response = await fetch(new URL(path, app), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-DevStation-CSRF": "1" },
+        body: JSON.stringify(body),
+      })
+      assert.equal(response.status, 201)
+      return (await response.json()).data
+    }
+    const project = await create("/api/projects", { name: "Upgrade Lab Demo", rootPath: first })
+    await create("/api/projects/" + project.id + "/services", {
+      name: "Demo HTTP service", category: "BACKEND", workingDirectory: first,
+      executable: "node", arguments: ["server.cjs"], configuredPort: 41865,
+      portStrategy: "ENVIRONMENT_VARIABLE", portEnvironmentVariable: "PORT",
+    })
+    await setViewport(1280, 800)
+    await navigate("/projects/" + project.id)
+    await see("Demo HTTP service", "[data-service-id]")
+    await press("New run profile")
+    const dialog = '[role="dialog"]'
+    const environment = dialog + ' [aria-label="Environment"]'
+    const portInput = dialog + ' input[type="number"]'
+    await see("Port override", dialog)
+    await fill(dialog + " input:not([type])", "Demo profile")
+    for (const [width, height] of [[1280,800], [390,844], [320,680]]) {
+      await setViewport(width, height)
+      await delay(300)
+      await capture("42-profile-aligned-" + width)
+      const layout = await evaluate(`(() => {
+        const dialog = document.querySelector('[role="dialog"]')
+        const [env, port] = [${selector(environment)}, ${selector(portInput)}]
+        const rect = element => element.getBoundingClientRect().toJSON()
+        return { env: rect(env), port: rect(port), overflow: dialog.scrollWidth - dialog.clientWidth }
+      })()`)
+      const { env, port, overflow } = layout
+      assert.equal(overflow, 0)
+      assert.equal(env.height, port.height)
+      assert.ok(Math.abs(env.width - port.width) <= 1)
+      if (width >= 390) {
+        assert.equal(env.top, port.top)
+        assert.ok(env.right < port.left)
+      } else {
+        assert.equal(env.left, port.left)
+        assert.ok(env.bottom < port.top)
+      }
+      console.log(width, "Environment and port bounds", env.top, port.top, env.height, port.height)
+    }
+    await setViewport(1280, 800)
+    await click(selector(environment), "Step environment")
+    await click("[...document.querySelectorAll('[role=option]')].find(el => el.textContent.trim() === 'Testing')", "Testing")
+    await fill(portInput, "41866")
+    await press("Save profile", dialog)
+    await waitFor(() => evaluate("!document.querySelector('[role=dialog]')"), "Profile saved")
+    await navigate("/projects/" + project.id)
+    await press("Run profile", "main")
+    await click("[...document.querySelectorAll('[role=option]')].find(el => el.textContent.trim() === 'Demo profile')", "Saved profile")
+    await press("Edit run profile")
+    await see("Testing", environment)
+    assert.equal(await evaluate(selector(portInput) + ".value"), "41866")
+    await verifyBrowserTraffic()
+    return
+  }
+  if (releaseNotesOnly) {
+    const dialog = '[role="dialog"]'
+    await setViewport(1280, 800)
+    await navigate("/projects")
+    if (releaseUpdate) {
+      await see("Local Station 0.1.5 is available", dialog)
+      await see("running 0.1.4", dialog)
+      assert.doesNotMatch(await evaluate("document.querySelector('[role=dialog]').innerText"), /release notes|what['’]s new/i)
+      const actions = await evaluate(`[...document.querySelectorAll('[role=dialog] :is(button,a)')]
+        .map(el => [el.getAttribute('aria-label') || el.textContent.trim(), el.getAttribute('href')])`)
+      const releases = "https://github.com/razi-vayalkara/local-station/releases"
+      assert.deepEqual(actions, [
+        ["SHA-256 checksum on GitHub", releases + "/tag/v0.1.5"],
+        ["Later", null],
+        ["Download installer", releases + "/download/v0.1.5/LocalStation-Setup-x64.exe"],
+      ])
+      assert.equal([...requests.values()].some(({ url }) => url.includes("/api/release-notes?history=1")), false)
+      await capture("35-update-available")
+      await press("Later", dialog)
+      await waitFor(() => evaluate("!document.querySelector('[role=dialog]')"), "Later closes update")
+      await press("Release Notes")
+      await see("Installed · Local Station v0.1.4", dialog)
+      await verifyBrowserTraffic()
+      console.log("Update offered only checksum, Later and installer actions. Sidebar notes remained available.")
+      return
+    }
+    await see("What's new in v0.1.6", dialog)
+    await see("Included with Local Station", dialog)
+    await see("Choose Full Stack", dialog)
+    await capture("39-release-file-v016")
+    await press("Done", dialog)
+    await waitFor(() => evaluate("localStorage.getItem('local-station.whats-new.v0.1.6') === '1'"), "Version dismissed")
+    await navigate("/settings")
+    await see("Appearance and presentation")
+    await waitFor(() => evaluate("document.querySelector('button[aria-label=\"Release Notes\"]') !== null"), "Global release notes")
+    await delay(650)
+    assert.equal(await evaluate("document.body.innerText.includes(\"What's new in v0.1.6\")"), false)
+    const point = await evaluate(`(() => {
+      const box = ${control("Release Notes")}.getBoundingClientRect()
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    })()`)
+    await command("Input.dispatchMouseEvent", { type: "mouseMoved", ...point })
+    await see("Release Notes", '[role="tooltip"]')
+    await delay(200)
+    await capture("27-release-menu")
+    await press("Release Notes")
+    await see("Installed · Local Station v0.1.6", dialog)
+    await see("Open Source Control from the project page", dialog)
+    await capture("38-markdown-history")
+    await press("Release version", dialog)
+    await see("v0.1.6", '[role="listbox"]')
+    await delay(250)
+    await capture("29-release-versions")
+    await click(
+      "[...document.querySelectorAll('[role=option]')].find(el => el.textContent.trim() === 'v0.1.5')",
+      "Bundled v0.1.5 notes"
+    )
+    await see("Review discovered services", dialog)
+    await see("Included with Local Station", dialog)
+    await waitFor(() => evaluate("!document.querySelector('[role=listbox]')"), "Version menu closed")
+    await capture("40-release-file-v015")
+    await key("Escape", 27)
+    await verifyBrowserTraffic()
+    console.log("Version-specific upgrade, dismissal across navigation and manual release history passed")
+    return
+  }
   if (process.argv.includes("--workspace")) {
     const manifest = join(first, "package.json")
     const pkg = JSON.parse(await readFile(manifest, "utf8"))
     pkg.scripts.dev = "next dev"
     await writeFile(manifest, JSON.stringify(pkg))
+    for (const cwd of [first, serviceChild]) {
+      const git = (...args) =>
+        execFileSync(
+          "git",
+          [
+            "-c",
+            "core.hooksPath=NUL",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@example.invalid",
+            ...args,
+          ],
+          {
+            cwd,
+            windowsHide: true,
+            stdio: "pipe",
+            env: {
+              PATH: process.env.PATH,
+              SystemRoot: process.env.SystemRoot,
+              GIT_CONFIG_NOSYSTEM: "1",
+              GIT_CONFIG_GLOBAL: "NUL",
+            },
+          }
+        )
+      git("init", "--template=", "-b", "main")
+      git("add", "package.json")
+      git("commit", "-m", "Fixture")
+      git("branch", "feature/dashboard")
+      if (cwd === first) {
+        git("remote", "add", "origin", second)
+        const head = git("rev-parse", "HEAD").toString().trim()
+        execFileSync("git", ["-c", "core.hooksPath=NUL", "update-ref", "--stdin"], {
+          cwd, windowsHide: true,
+          input: Array.from({ length: 58 }, (_, i) =>
+            "create refs/remotes/origin/" + (i ? "feature/task-" + i : "main") + " " + head + "\n"
+          ).join(""),
+        })
+        git("branch", "--set-upstream-to=origin/main", "main")
+      }
+    }
     await command("Page.addScriptToEvaluateOnNewDocument", {
       source: `const originalFetch = window.fetch.bind(window)
         window.fetch = (input, init) =>
@@ -1450,9 +1691,281 @@ async function verifyBrowser() {
     await navigate("/projects/new")
     await fill("#project-path", first)
     await fill("#project-name", "Workspace fixture")
+    await see("2 repositories", management)
+    await capture("01-project-details")
+    await press("Continue", management)
     await see("Environment & dependencies", "body")
-    await press("Import project")
+    await press("Deselect all", management)
+    await see("0 services selected", management)
+    await press("Select all", management)
+    await fill(management + " input[maxlength='120']", "Dashboard")
+    await see("Full Stack", management + ' [aria-label="Category"]')
+    await press("Run profile", management)
+    await click(selector('[role="option"]:last-child'), "Workspace profile")
+    await press("Package manager", management)
+    await delay(300)
+    await capture("02-package-manager")
+    await key("Escape", 27)
+    await press("Local branch", management)
+    await fill(
+      '[role="combobox"][aria-label="Search local branch"]',
+      "dashboard"
+    )
+    await capture("03-branch-search")
+    await key("Enter", 13)
+    await press("Back", management)
+    assert.equal(await valueOf("#project-name"), "Workspace fixture")
+    await press("Continue", management)
+    assert.equal(
+      await valueOf(management + " input[maxlength='120']"),
+      "Dashboard"
+    )
+    await see("feature/dashboard", management)
+    await see("Check Web App", management)
+    await capture("09-incomplete-service")
+    await click(
+      selector('[aria-label="Include Web App"]'),
+      "Exclude uncertain service"
+    )
+    await click(
+      selector(management + ' [aria-pressed="false"]'),
+      "Return to dashboard"
+    )
+    await see("feature/dashboard", management)
+    const overviewToggle = "[...document.querySelectorAll('summary')].find(el => el.innerText === 'Workspace overview')"
+    await click(overviewToggle, "Workspace overview")
+    const rootSummary = overviewToggle + ".parentElement.querySelector(':scope > details > summary')"
+    await evaluate(rootSummary + ".focus()")
+    await key("Enter", 13)
+    await delay(250)
+    await capture("22-nextjs-discovery")
+    await see("Next.js", management)
+    await click(overviewToggle, "Close workspace overview")
+    for (const [width, height, theme, scale] of [
+      [1280, 800, "light", 1],
+      [1024, 640, "dark", 1.25],
+      [390, 760, "dark", 1],
+    ]) {
+      await command("Emulation.setDeviceMetricsOverride", {
+        width,
+        height,
+        deviceScaleFactor: scale,
+        mobile: false,
+      })
+      await evaluate(
+        `localStorage.setItem('theme', '${theme}');window.dispatchEvent(new StorageEvent('storage',{key:'theme',newValue:'${theme}'}))`
+      )
+      await waitFor(
+        () =>
+          evaluate(`document.documentElement.classList.contains('${theme}')`),
+        "Theme " + theme
+      )
+      await delay(300)
+      const bounds = await evaluate(
+        `(()=>{const d=document.querySelector('${management}');const b=d.getBoundingClientRect();return [b.top,b.bottom,d.scrollWidth-d.clientWidth,...[...d.querySelectorAll('fieldset,form')].map(x=>x.scrollWidth-x.clientWidth)]})()`
+      )
+      await capture("04-services-" + theme + "-" + width)
+      assert.ok(
+        bounds[0] >= 0 &&
+          bounds[1] <= height &&
+          bounds.slice(2).every((v) => v <= 1),
+        JSON.stringify(bounds)
+      )
+    }
+    await setViewport(1280, 800)
+    await press("Create Project", management)
+    await key("Enter", 13)
+    await see("Dashboard", "[data-service-id]")
+    assert.equal(
+      database.prepare("SELECT COUNT(*) FROM Project").pluck().get(),
+      1
+    )
+    assert.equal(
+      database.prepare("SELECT COUNT(*) FROM RunProfile").pluck().get(),
+      1
+    )
+    await press("Run profile", "main")
+    await see("Workspace", '[role="listbox"]')
+    await delay(300)
+    await capture("05-run-profile")
+    await key("Escape", 27)
+    // A second service shares the root. The nested repository has no service.
+    database.prepare(
+      'INSERT INTO "Service" ("id","projectId","name","category","workingDirectory","executable","updatedAt") VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)'
+    ).run(randomUUID(), database.prepare("SELECT id FROM Project").pluck().get(),
+      "Dashboard worker", "WORKER", first, "node")
+    await command("Page.reload", { ignoreCache: true })
+    const projectGit = "Source Control"
+    await see(projectGit, "main")
+    assert.equal(await evaluate(control(projectGit, "main") + ".innerText.trim()"), projectGit)
+    await see("Full Stack", "[data-service-id]")
+    assert.equal(database.prepare("SELECT category FROM Service WHERE name='Dashboard'").pluck().get(), "FULL_STACK")
+    await waitFor(() => evaluate("document.querySelectorAll('[data-service-id]').length === 2 && document.querySelector('[data-service-id]').innerText.includes('main')"), "shared services loaded")
+    await capture("23-source-control-full-stack")
+    const serviceGit = "Source Control for Dashboard"
+    const dialog = '[role="dialog"]'
+    const source = '[aria-label="Source Control"]'
+    async function openGit(label, count) {
+      await press(label)
+      await see(label === projectGit ? "All project repositories" : "Working tree for Dashboard", dialog)
+      await waitFor(() => evaluate(`!${control("Refresh", dialog)}.disabled &&
+        document.querySelectorAll('[aria-label="Source Control"] article').length === ${count} &&
+        document.querySelector('[role=dialog]').contains(document.activeElement)`), label + " ready")
+      await delay(180)
+      assert.ok(await evaluate(`(() => {
+        const modal = document.querySelector('[role=dialog]')
+        const bounds = modal.getBoundingClientRect()
+        const list = modal.querySelector('section')
+        return bounds.top >= 0 && bounds.bottom <= innerHeight && bounds.left >= 0 &&
+          bounds.right <= innerWidth && modal.scrollWidth <= modal.clientWidth &&
+          list.scrollWidth <= list.clientWidth &&
+          (list.scrollHeight <= list.clientHeight || getComputedStyle(list).overflowY === 'auto')
+      })()`))
+    }
+    async function closeGit(label) {
+      await key("Escape", 27)
+      await waitFor(() => evaluate(`!document.querySelector('[role=dialog]') &&
+        document.activeElement === ${control(label)}`), "Focus returns to " + label)
+    }
+    await waitFor(() => evaluate(`document.querySelectorAll('[data-service-id]').length === 2 &&
+      [...document.querySelectorAll('[data-service-id]')].every(row =>
+        row.innerText.includes('main') && !row.innerText.includes('feature/dashboard') &&
+        row.querySelector('button[aria-label^="Source Control for "]'))`), "actual branches")
+    for (const width of [1280, 390]) {
+      await setViewport(width, width === 1280 ? 800 : 844)
+      assert.ok(await evaluate(`!document.querySelector('main [aria-label="Source Control"]') &&
+        [...document.querySelectorAll('[data-service-id]')].every(row => row.scrollWidth <= row.clientWidth)`))
+      await evaluate("document.querySelector('[data-service-id]').scrollIntoView({block:'center'})")
+      await command("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: 4 })
+      await key("Tab", 9)
+      await delay(200)
+      await capture("16-project-page-" + width)
+      await openGit(serviceGit, 1)
+      await see("Shared working tree", source)
+      await see("Dashboard worker", source)
+      await see("Local branches (2)", source)
+      await see("Remote-tracking branches (58)", source)
+      await see("Remotes (1)", source)
+      await see("On start · Use saved branch", source)
+      await see("Checked out · main", source)
+      const summary = await evaluate(`(() => {
+        const row = document.querySelector('[aria-label="Source Control"] article')
+        return { text: row.textContent, expandable: !!row.querySelector('details') }
+      })()`)
+      assert.equal(summary.expandable, false)
+      assert.doesNotMatch(summary.text, /origin|feature\/dashboard/)
+      await capture("44-branch-counts-" + width)
+      const rootBranch = "Branch for " + first
+      await press(rootBranch)
+      const search = '[role="combobox"][aria-label^="Search branch for"]'
+      const list = '[role="listbox"]'
+      await see("Remote-tracking branches (read-only)", list)
+      assert.equal(await evaluate("document.querySelector('[role=option][aria-selected=true]').getAttribute('aria-label')"), "feature/dashboard")
+      assert.equal(await evaluate("document.querySelectorAll('[role=option][aria-disabled=true]').length"), 58)
+      await fill(search, "task-57")
+      await see("origin/feature/task-57", list)
+      await delay(250)
+      await capture("45-remote-search-" + width)
+      await key("Enter", 13)
+      await click(selector('[role="option"][aria-disabled="true"]'), "Read-only remote")
+      await see("origin/feature/task-57", list)
+      await key("Escape", 27)
+      await waitFor(() => evaluate("!document.querySelector('[role=listbox]')"), "Close branch list")
+      assert.equal(await evaluate(control(rootBranch, source) + ".innerText.trim()"), "Saved preference")
+      assert.ok(await evaluate(control("Save preference", source) + ".disabled"))
+      assert.ok(await evaluate(control("Switch branch", source) + ".disabled"))
+      await capture("17-service-git-" + width)
+      await closeGit(serviceGit)
+      await openGit(projectGit, 2)
+      await capture("18-project-git-" + width)
+      if (width === 390) {
+        await setViewport(390, 500)
+        await key("Tab", 9)
+        await waitFor(
+          () => evaluate(`(() => {
+            const modal = document.querySelector('[role=dialog]')
+            const list = modal.querySelector('section')
+            list.scrollTop = list.scrollHeight
+            return modal.contains(document.activeElement) && list.scrollTop > 0 &&
+              modal.getBoundingClientRect().bottom <= innerHeight &&
+              list.lastElementChild.getBoundingClientRect().bottom <= innerHeight
+          })()`),
+          "Last repository reachable after viewport resize"
+        )
+        await capture("20-project-scroll")
+      }
+      await closeGit(projectGit)
+    }
+    await setViewport(1280, 800)
+    await openGit(projectGit, 2)
+    await press("Refresh", dialog)
+    const branchLabel = "Branch for " + serviceChild
+    await press(branchLabel)
+    await fill('[role="combobox"][aria-label^="Search branch for"]', "dashboard")
+    await key("Enter", 13)
+    for (const width of [1280, 390]) {
+      await setViewport(width, width === 1280 ? 800 : 844)
+      await evaluate(`document.querySelector('[aria-label="Source Control"]').scrollIntoView()`)
+      const rows = await evaluate(`[...document.querySelectorAll('[aria-label="Source Control"] article')].map(article => {
+        const controls = [...article.querySelectorAll('button')].filter(button =>
+          button.getAttribute('aria-label')?.startsWith('Branch for ') ||
+          ['Save preference', 'Switch branch'].includes(button.textContent.trim()))
+        const status = [...article.querySelectorAll('span')].find(el => el.textContent.startsWith('Checked out'))
+        return {
+          boxes: controls.map(button => button.getBoundingClientRect().toJSON()),
+          status: status.getBoundingClientRect().toJSON(),
+          overflow: article.scrollWidth - article.clientWidth,
+        }
+      })`)
+      assert.equal(rows.length, 2)
+      for (const { boxes, status, overflow } of rows) {
+        assert.equal(boxes.length, 3)
+        const [selector, save, change] = boxes
+        assert.ok(boxes.every(box => box.height === selector.height && box.width > 0))
+        assert.ok(boxes.every(box => box.left >= 0 && box.right <= width))
+        assert.equal(overflow, 0)
+        assert.equal(save.top, change.top)
+        assert.ok(save.right <= change.left)
+        if (width === 1280) {
+          assert.equal(selector.top, save.top)
+          assert.ok(selector.right <= save.left)
+        } else {
+          assert.ok(selector.bottom <= save.top)
+        }
+        assert.ok(status.top >= change.bottom)
+        assert.equal(status.left, selector.left)
+      }
+      console.log("Source Control layout passed", width, rows[0].boxes.map(({top,height}) => [top,height]))
+      await capture("15-source-control-" + width)
+    }
+    await setViewport(1280, 800)
+    await press("Save preference", '[aria-label="Source Control"] article:last-of-type')
+    await waitFor(() => evaluate("document.querySelectorAll('[aria-label=\"Source Control\"] article').length === 2 && [...document.querySelectorAll('[aria-label=\"Source Control\"] article')].every(row => row.innerText.includes('On start · Use saved branch') && row.querySelector('button[aria-haspopup=dialog]')?.innerText.trim() === 'Saved preference')"),"independent branch choices")
+    const nested = source + " article:last-of-type"
+    await press("Switch branch", nested)
+    await see("Switch the entire working tree", '[role="alertdialog"]')
+    await press("Cancel", '[role="alertdialog"]')
+    await see("Checked out · main", nested)
+    await press("Switch branch", nested)
+    await press("Continue", '[role="alertdialog"]')
+    await see("Checked out · feature/dashboard", nested)
+    await see("Checked out · main", source + " article:first-of-type")
+    await command("Page.reload", { ignoreCache: true })
+    await openGit(projectGit, 2)
+    await see("On start · Use saved branch", nested)
+    assert.equal(await evaluate(control(branchLabel, nested) + ".innerText.trim()"), "feature/dashboard")
+    await see("Checked out · feature/dashboard", nested)
+    await capture("13-saved-branches")
+    await closeGit(projectGit)
     await see("Rescan Project", "body")
+    // Simulate an existing reviewed Next.js service explicitly saved as Frontend.
+    const dashboard = database.prepare("SELECT projectId,id FROM Service WHERE name='Dashboard'").get()
+    const editCategory = await fetch(new URL(`/api/projects/${dashboard.projectId}/services/${dashboard.id}`, app), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-DevStation-CSRF": "1" },
+      body: JSON.stringify({ category: "FRONTEND" }),
+    })
+    assert.equal(editCategory.status, 200)
     pkg.scripts.test = "node test.js"
     await writeFile(manifest, JSON.stringify(pkg))
     await press("Rescan Project")
@@ -1464,6 +1977,77 @@ async function verifyBrowser() {
     )
     await press("Rescan Project")
     await see("No changes detected.", "body")
+    assert.deepEqual(database.prepare("SELECT category FROM Service ORDER BY name").pluck().all(), ["FRONTEND", "WORKER"])
+    await key("Escape", 27)
+    await press("Edit Project")
+    await fill("#project-path", second)
+    await press("Continue", management)
+    await see("Directory change", management)
+    await capture("07-directory-review")
+    await click(selector(management + ' [role="checkbox"]'), "Confirm move")
+    await press("Save changes", management)
+    await waitFor(
+      () =>
+        database.prepare("SELECT rootPath FROM Project").pluck().get() ===
+        second,
+      "directory moved"
+    )
+    await waitFor(
+      () => evaluate("!document.querySelector('[role=dialog]')"),
+      "move closed"
+    )
+    await command("Page.reload", { ignoreCache: true })
+    await openGit(projectGit, 0)
+    await see("No Git working trees found.", source)
+    await capture("21-no-git-project")
+    await closeGit(projectGit)
+    await openGit(serviceGit, 0)
+    await see("No Git working tree found for this service.", source)
+    await capture("19-no-git")
+    await closeGit(serviceGit)
+    await press("Remove Project")
+    await fill("#remove-keyword", "remove")
+    assert.ok(
+      await evaluate(
+        "(" + control("Remove Project", '[role="alertdialog"]') + ").disabled"
+      )
+    )
+    await fill("#remove-keyword", "REMOVE")
+    await capture("08-confirm-removal")
+    await press("Remove Project", '[role="alertdialog"]')
+    await waitFor(
+      () =>
+        database.prepare("SELECT COUNT(*) FROM Project").pluck().get() === 0,
+      "removed"
+    )
+    for (const table of ["Service", "WorkspaceImport", "RunProfile"])
+      assert.equal(
+        database
+          .prepare("SELECT COUNT(*) FROM " + table)
+          .pluck()
+          .get(),
+        0
+      )
+    assert.equal(
+      await readFile(join(first, "fixture.txt"), "utf8"),
+      "keep this file"
+    )
+    await waitFor(
+      () => evaluate("location.pathname==='/projects'"),
+      "project removal redirect"
+    )
+    await press("Add Existing Project...", "main")
+    await fill("#project-path", second)
+    await fill("#project-name", "Existing project")
+    await press("Continue", management)
+    await press("Add manual service", management)
+    await capture("10-add-project")
+    await press("Deselect all", management)
+    await press("Add Project", management)
+    await see("Existing project", "header")
+    await see(second, "main")
+    assert.equal(database.prepare("SELECT name FROM Project").pluck().get(), "Existing project")
+    await capture("12-added-project")
     await verifyBrowserTraffic()
     console.log("Workspace import and repeat rescan passed")
     return
@@ -1663,8 +2247,7 @@ async function verifyBrowser() {
   assert.equal(await valueOf("#project-name"), name)
   await fill("#project-description", "Persisted browser description")
   await fill("#project-path", join(fixture, "missing"))
-  await press("Create Project", management)
-  await see("The directory does not exist.", "[role=alert]")
+  await see("Scan failed", management)
   assert.equal(
     await valueOf("#project-description"),
     "Persisted browser description"
@@ -1676,6 +2259,8 @@ async function verifyBrowser() {
     downloadThroughput: -1,
     uploadThroughput: -1,
   })
+  await press("Continue",management)
+  await press("Deselect all",management)
   await press("Create Project", management)
   assert.ok(await evaluate(selector("form button[type=submit]") + ".disabled"))
   await key("Enter", 13)
@@ -1692,16 +2277,9 @@ async function verifyBrowser() {
   assert.equal(
     [...requests.values()].filter(
       ({ method, url }) =>
-        method === "POST" && url === app.origin + "/api/projects"
+        method === "POST" && url === app.origin + "/api/workspace-imports"
     ).length,
     1
-  )
-  assert.equal(
-    [...requests.values()].filter(
-      ({ method, url }) =>
-        method === "POST" && url === app.origin + "/api/filesystem/validate"
-    ).length,
-    2
   )
   await command("Network.emulateNetworkConditions", {
     offline: false,
@@ -2770,11 +3348,15 @@ async function verifyBrowser() {
   await navigate("/projects/new")
   await fill("#project-name", "Duplicate")
   await fill("#project-path", first)
+  await press("Continue",management)
+  await press("Deselect all",management)
   await press("Create Project", management)
   await see("That directory is already registered.", "[role=alert]")
+  await press("Back",management)
   assert.equal(await valueOf("#project-name"), "Duplicate")
   await fill("#project-name", "Second browser project")
   await fill("#project-path", second)
+  await press("Continue",management)
   await press("Create Project", management)
   await see("Second browser project", "body")
   await waitFor(
@@ -2884,11 +3466,16 @@ async function verifyBrowser() {
   await fill("#project-name", name + " edited")
   await fill("#project-description", "Edited description")
   await fill("#project-path", second)
+  await press("Continue",management)
+  await click(selector(management+' [role="checkbox"]'),"Confirm move")
   await press("Save changes", dialog)
   await see("That directory is already registered.", "[role=alert]")
+  await press("Back",management)
   assert.equal(await valueOf("#project-path"), second)
   assert.equal((await json(new URL("/api" + projectPath, app))).data.name, name)
   await fill("#project-path", moved)
+  await press("Continue",management)
+  await click(selector(management+' [role="checkbox"]'),"Confirm move")
   await press("Save changes", dialog)
   await see("Edited description")
   await waitFor(
@@ -2932,24 +3519,17 @@ async function verifyBrowser() {
   await see("1 configured ·")
   await press("Edit Project")
   await fill("#project-path", first)
-  await press("Save changes", dialog)
-  await see("Remove configured services", "[role=alert]")
-  await press("Cancel", dialog)
-  await see("Discard unsaved changes?", '[role="alertdialog"]')
-  await press("Discard changes", '[role="alertdialog"]')
-  await press("Remove Project")
-  await see("does not delete its source files", '[role="alertdialog"]')
-  await press("Remove registration", '[role="alertdialog"]')
-  await see("Remove configured services", "[role=alert]")
-  await press("Cancel", '[role="alertdialog"]')
-  database.prepare(
-    'DELETE FROM "Service" WHERE "projectId"=? AND "name"=?'
-  ).run(...[id, "Browser fixture service"])
+  await press("Continue",management)
+  await see("Browser fixture service",management)
+  await press("Back",management)
+  await press("Cancel",dialog)
+  await press("Discard changes",'[role="alertdialog"]')
   await press("Remove Project")
   await press("Cancel", '[role="alertdialog"]')
   assert.equal((await json(new URL("/api" + projectPath, app))).data.id, id)
   await press("Remove Project")
-  await press("Remove registration", '[role="alertdialog"]')
+  await fill("#remove-keyword","REMOVE")
+  await press("Remove Project", '[role="alertdialog"]')
   await waitFor(
     () => evaluate("location.pathname==='/projects'"),
     "removal redirect"
@@ -2974,7 +3554,8 @@ async function verifyBrowser() {
   await openMenu("Actions for Second browser project")
   await chooseMenuItem("Remove Project")
   await see("Remove Second browser project?", '[role="alertdialog"]')
-  await press("Remove registration", '[role="alertdialog"]')
+  await fill("#remove-keyword","REMOVE")
+  await press("Remove Project", '[role="alertdialog"]')
   await see("No recently opened projects")
   assert.equal(
     (await json(new URL("/api" + secondPath, app))).error.code,

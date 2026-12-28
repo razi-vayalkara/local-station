@@ -211,6 +211,7 @@ const directoryDiscoveryEvidenceSchema = discoveryResultSchema
 export const runCommandRecommendationsSchema = z.strictObject({
   FRONTEND: digest.nullable(),
   BACKEND: digest.nullable(),
+  FULL_STACK: digest.nullable(),
   DATABASE: digest.nullable(),
   WORKER: digest.nullable(),
   CUSTOM: digest.nullable(),

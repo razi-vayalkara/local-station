@@ -46,12 +46,12 @@ try {
   daemon = start("node.exe", ["dist/daemon/src/index.js"], { ...environment, NODE_ENV: "test" }); await waitFor(async () => (await api("/api/daemon/status")).body.data?.state === "connected"); assert.match(dump(`/projects/${projectId}`, 768), /4 configured/)
   for (const id of serviceIds) assert.equal((await api(`/api/projects/${projectId}/services/${id}`, { method: "DELETE", body: "{}" })).response.status, 200)
   assert.equal((await api(`/api/projects/${projectId}/services`)).body.data.services.length, 0); assert.ok(existsSync(join(projectRoot, "preserved.txt")))
-  assert.equal((await api(`/api/projects/${projectId}`, { method: "DELETE", body: "{}" })).response.status, 200); projectId = undefined
+  assert.equal((await api(`/api/projects/${projectId}`, { method: "DELETE", body: JSON.stringify({ keyword: "REMOVE", rootPath: projectRoot, serviceCount: 0 }) })).response.status, 200); projectId = undefined
   console.log("service_empty=true; service_crud=true; strategies=true; invalid_directory=true; invalid_port=true")
   console.log("preview=true; responsive_dom=true; persistence_refresh=true; daemon_recovery=true")
   console.log("source_preserved=true; command_not_executed=true; daemon_token_exposed=false")
 } finally {
-  if (projectId) { for (const id of serviceIds) { try { await api(`/api/projects/${projectId}/services/${id}`, { method: "DELETE", body: "{}" }) } catch {} } try { await api(`/api/projects/${projectId}`, { method: "DELETE", body: "{}" }) } catch {} }
+  if (projectId) { for (const id of serviceIds) { try { await api(`/api/projects/${projectId}/services/${id}`, { method: "DELETE", body: "{}" }) } catch {} } try { await api(`/api/projects/${projectId}`, { method: "DELETE", body: JSON.stringify({ keyword: "REMOVE", rootPath: projectRoot, serviceCount: 0 }) }) } catch {} }
   await stop(daemon); await stop(next)
   if (fixture.startsWith(`${realpathSync(tmpdir())}${sep}`) && basename(fixture).startsWith("devstation-pr05-")) rmSync(fixture, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
 }

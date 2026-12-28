@@ -326,6 +326,7 @@ async function scanDirectory(
     ...result,
     recommendations: {
       FRONTEND: recommendRunCommand(result, "FRONTEND")?.id ?? null,
+      FULL_STACK: recommendRunCommand(result, "FULL_STACK")?.id ?? null,
       BACKEND: recommendRunCommand(result, "BACKEND")?.id ?? null,
       DATABASE: null,
       WORKER: recommendRunCommand(result, "WORKER")?.id ?? null,

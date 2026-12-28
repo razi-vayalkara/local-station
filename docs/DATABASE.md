@@ -8,7 +8,15 @@ Selecting a folder starts a read-only preview. Expand a service to edit its work
 
 SQLite version 2 adds one WorkspaceImport record per imported project. Its baseline stores application and working tree IDs, command fingerprints, service links and original detected configurations. Edits live in the ordinary Service records. A nested write commits the project, receipt and services together. Replaying an identical request returns the existing project. A new request for an existing directory is rejected.
 
-SQLite version 3 adds RunProfile records for service steps and working tree branch selections. Setup upgrades earlier supported versions under the maintenance fence. The migration updates the catalog digest and authenticated version atomically. Existing manual projects can remain without an import record. Verified backups include import metadata and profiles. Use a version 3 compatible runtime after migration. Older binaries cannot reopen the upgraded database.
+SQLite version 3 adds RunProfile records for service steps and working tree branch selections. Setup upgrades earlier supported versions under the maintenance fence. The migration updates the catalog digest and authenticated version atomically. Existing manual projects can remain without an import record. Verified backups include import metadata and profiles.
+
+## Full Stack service category
+
+SQLite version 4 extends the Service category constraint with `FULL_STACK`. Existing service categories remain unchanged, including previously reviewed Next.js projects.
+
+The application migrates supported earlier schemas in one transaction. SQLite requires a table rebuild to extend this constraint. Only the private migration connection suspends foreign key enforcement to prevent cascading deletes. The migration copies every Service column, recreates indexes, validation triggers and installed write tracking, and checks foreign keys before commit. Installed upgrades require the existing maintenance fence and authenticated catalog update.
+
+Back up the database before upgrading. After migration use a version 4 compatible runtime. Earlier binaries, including v0.1.5, cannot open this schema. Rolling back requires restoring a verified pre-upgrade backup with the matching runtime. Qualify upgrades on disposable databases with existing services, environment rows, pre-commands, workspace imports and run profiles. Verify backup and restore, first-write tracking, and the packaged installer upgrade before publishing.
 
 ## Development
 
@@ -18,7 +26,7 @@ Set DEVSTATION_SQLITE_FILE in the ignored .env to an absolute file path in an ex
 
 Setup creates the database in private per-user storage. The launcher verifies the DPAPI-protected registration, storage generation, and matching activation before starting the daemon. The daemon checks the schema and authenticated cutover state, then verifies WAL, synchronous FULL, foreign keys, and the bounded busy timeout on its Prisma connection. The installer preserves the installation ID, protected configuration, encryption key, and data during repair, upgrade, uninstall, and retained reinstall.
 
-Use the matching or newer installer for maintenance. Obtain a fresh maintenance confirmation when Setup displays active services or terminals. Use the SQLite maintenance protocol through the verified Setup helper for an online-format backup or restore. Setup takes the maintenance fence, verifies the installation and backup receipt, and activates a verified restored image in a separate private slot. Keep the backup and its receipt in protected storage. A saved binary package is eligible for rollback only when Setup verifies its inventory and support for the active SQLite schema.
+Use the matching or newer installer for maintenance. Save your work before clicking Install. For repair, reinstall, upgrade and resumed replacement, Setup obtains a fresh authenticated workload snapshot and automatically requests shutdown. A changed workload, unverified process identity, occupied listener or incomplete drain blocks replacement. The launcher has a 30-second graceful shutdown budget followed by bounded cleanup of verified owned processes. Setup waits up to 45 seconds for exclusive ownership. Uninstall and explicit rollback retain their own confirmation steps. Use the SQLite maintenance protocol through the verified Setup helper for an online-format backup or restore. Setup takes the maintenance fence, verifies the installation and backup receipt, and activates a verified restored image in a separate private slot. Keep the backup and its receipt in protected storage. A saved binary package is eligible for rollback only when Setup verifies its inventory and support for the active SQLite schema.
 
 ## Legacy PostgreSQL recovery
 

@@ -58,7 +58,15 @@ Local Station is available for **Windows 11 x64 only**, build 26100 or later. A 
 
 ### Upgrade
 
-Download and verify the latest installer, then run it under the same Windows account as your existing installation. Select the upgrade option and review any running workloads before confirming. Your projects, SQLite data and encrypted settings are kept. Back up important data beforehand. Existing DevStation installations may retain their original shortcut and Apps & Features display names.
+Open **Release Notes** in the navigation rail on any page to read the notes for your installed version and earlier releases. What’s New and Release Notes use the [release-notes folder](release-notes/) first, even offline. Windows builds include notes for the installed version and earlier versions.
+
+Add one Markdown file per release, for example [release-notes/0.1.6.md](release-notes/0.1.6.md). Use the exact package version without a leading `v`. The app supplies the version title and discovers files automatically. Use `##` headings, blank lines between paragraphs and `- ` for bullet lists. You can reuse the file as the body of the corresponding GitHub release.
+
+The update notification links to GitHub for checksum verification. The app reads release metadata from the official Local Station GitHub repository. It displays notes as text, keeps recent notes in the browser for offline reading and never downloads an installer automatically.
+
+After a successful upgrade, Setup records the previous and new versions for the installation. The launcher checks the receipt against the active build. The first launch shows **What's new** until dismissed in that browser profile. New installations, repairs without an upgrade, rollbacks and unknown transitions do not create a new announcement. Clearing browser storage can reset dismissal.
+
+Download and verify the latest installer, then run it under the same Windows account as your existing installation. Save your work and select Upgrade. You can cancel before choosing Install. Once you start installation, Setup automatically stops managed services, preparation jobs, terminals and the owned runtime. If it cannot verify ownership or clean shutdown, it blocks replacement. Your projects, SQLite data and encrypted settings are kept. Back up important data beforehand. Existing DevStation installations may retain their original shortcut and Apps & Features display names.
 
 ## Privacy, security and removal
 

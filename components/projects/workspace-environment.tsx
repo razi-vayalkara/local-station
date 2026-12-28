@@ -1,4 +1,6 @@
 "use client"
+import { useConfirm } from "@/components/ui/use-confirm"
+import { Checkbox } from "@/components/ui/checkbox"
 
 import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -81,6 +83,7 @@ export function RescanProject({
   projectId: string
   name: string
 }) {
+  const { confirm, confirmation } = useConfirm()
   const client = useQueryClient()
   const panel = useTerminalPanel()
   const [open, setOpen] = useState(false)
@@ -120,16 +123,16 @@ export function RescanProject({
     await client.invalidateQueries({ queryKey: projectKeys.all })
     setOpen(false)
   }
-  function install(app: App, c: App["commands"][number]) {
+  async function install(app: App, c: App["commands"][number]) {
     if (
       !preview ||
-      !window.confirm(
+      !(await confirm(
         "Run " +
           c.name +
           " in " +
           app.directory +
           "? This can download packages and run third-party and project scripts. Continue only if you trust this project."
-      )
+      ))
     )
       return
     void perform(async () => {
@@ -152,6 +155,7 @@ export function RescanProject({
         <RefreshCw />
         Rescan Project
       </Button>
+      {confirmation}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
@@ -205,13 +209,12 @@ export function RescanProject({
                     .filter((s) => review.eligible.includes(s.id))
                     .map((s) => (
                       <label key={s.id} className="text-sm break-all">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           disabled={busy || preview.status !== "complete"}
                           checked={selected.includes(s.id)}
-                          onChange={(e) =>
+                          onCheckedChange={(checked) =>
                             setSelected(
-                              e.target.checked
+                              checked === true
                                 ? [...selected, s.id]
                                 : selected.filter((id) => id !== s.id)
                             )

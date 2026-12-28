@@ -64,7 +64,7 @@ const profiles: ServiceEnvironment[] = ["DEVELOPMENT", "TESTING"]
 const maxImportSize = 1024 * 1024
 const empty = (): Draft => ({ revision: 0, rows: [], dirty: false })
 const cellInputClass =
-  "block h-9 w-full min-w-0 bg-transparent px-2 font-mono text-xs outline-none placeholder:text-muted-foreground focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-invalid:text-destructive disabled:text-muted-foreground"
+  "block h-9 w-full min-w-0 rounded-none border-0 shadow-none md:text-xs bg-transparent px-2 font-mono text-xs outline-none placeholder:text-muted-foreground focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-invalid:text-destructive disabled:text-muted-foreground"
 function fromResponse(
   response: Awaited<ReturnType<typeof fetchEnvironment>>
 ): Draft {
@@ -542,7 +542,7 @@ export function EnvironmentVariablesDialog({
                     const duplicate = duplicates.has(row.clientId)
                     const name = row.key || "variable"
                     const multiline = row.visible && /[\r\n]/.test(row.value)
-                    const ValueInput = multiline ? "textarea" : "input"
+                    const ValueInput = multiline ? Textarea : Input
                     const masked =
                       row.sensitive &&
                       row.id &&
@@ -589,7 +589,7 @@ export function EnvironmentVariablesDialog({
                     return (
                       <tr key={row.clientId} className="divide-x">
                         <td className={row.locked ? "bg-muted/30" : undefined}>
-                          <input
+                          <Input
                             ref={(input) => {
                               if (input && newRow.current === row.clientId) {
                                 newRow.current = null

@@ -1,6 +1,21 @@
 "use client"
 
-import { useState } from "react"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { BranchChoice } from "./branch-choice"
+import { useConfirm } from "@/components/ui/use-confirm"
+import { useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { GitBranch, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -39,11 +54,11 @@ export function ServiceBranch({
   if (!repo || query.isError) return null
   return (
     <span
-      title={repo.root}
-      className="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+      title={branch(repo) + " · " + repo.root}
+      className="inline-flex max-w-full min-w-0 items-center gap-1 text-xs text-muted-foreground"
     >
       <GitBranch className="size-3 shrink-0" />
-      <span className="break-all">{branch(repo)}</span>
+      <span className="truncate">{branch(repo)}</span>
     </span>
   )
 }
@@ -52,12 +67,15 @@ function RepositoryRow({
   repo,
   disabled,
   onSwitch,
+  onPrefer,
 }: {
   repo: Repository
   disabled: boolean
+  onPrefer: (target: string | null) => void
   onSwitch: (target: string) => void
 }) {
-  const [target, setTarget] = useState("")
+  const { confirm, confirmation } = useConfirm()
+  const [target, setTarget] = useState(repo.preferred ?? "")
   const blocked =
     disabled || repo.busy || repo.dirty || repo.untracked || !repo.head
   const labels = [
@@ -71,7 +89,10 @@ function RepositoryRow({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex min-w-0 items-center gap-2 font-medium">
           <GitBranch className="size-4 shrink-0" />
-          <span className="break-all">{branch(repo)}</span>
+          <span className="break-all" title={repo.root}>
+            {repo.root.split(/[\\/]/).filter(Boolean).at(-1) ?? repo.root}
+          </span>
+          <span className="text-xs font-normal text-muted-foreground">{repo.kind}</span>
         </h3>
         <span
           className={
@@ -83,17 +104,18 @@ function RepositoryRow({
           {labels.join(" · ") || "Clean"}
         </span>
       </div>
-      <p className="font-mono text-xs break-all text-muted-foreground">
-        {repo.root} · {repo.kind}
+      <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <span>Local branches ({repo.local.length})</span>
+        <span>Remote-tracking branches ({repo.remote.length})</span>
+        <span>Remotes ({repo.remotes.length})</span>
+        {repo.upstream && <span>{repo.ahead} ahead · {repo.behind} behind</span>}
       </p>
-      {repo.upstream && (
-        <p className="break-all">
-          {repo.upstream} · {repo.ahead} ahead · {repo.behind} behind
-        </p>
-      )}
       {repo.applications.length > 0 && (
         <p className="break-all">
-          Applications · {repo.applications.join(", ")}
+          Applications ·{" "}
+          {repo.applications
+            .map((a) => (a === "." ? "Repository root" : a))
+            .join(", ")}
         </p>
       )}
       {repo.services.length > 0 && (
@@ -101,33 +123,40 @@ function RepositoryRow({
           Services · {repo.services.map((s) => s.name).join(", ")}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <select
-          className="max-w-full min-w-0 rounded-md border bg-background px-2 py-1.5 text-sm"
-          aria-label={"Local branch for " + repo.root}
-          value={target}
-          disabled={blocked}
-          onChange={(e) => setTarget(e.target.value)}
+      {(repo.services.length > 1 || repo.applications.length > 1) && (
+        <p className="text-xs text-amber-700 dark:text-amber-400">
+          Shared working tree. Branch changes affect all applications and
+          services listed here.
+        </p>
+      )}
+      {confirmation}
+      <BranchChoice
+        name={"Branch for " + repo.root}
+        remote={repo.remote}
+        preferred={repo.preferred}
+        current={repo.branch}
+        status={repo.branch ? "Checked out · " + repo.branch : branch(repo)}
+        value={target}
+        onChange={setTarget}
+        disabled={disabled}
+        local={repo.local.map((b) => b.name)}
+      >
+        <Button
+          type="button"
+          size="sm"
+          disabled={disabled || target === (repo.preferred ?? "")}
+          onClick={() => onPrefer(target || null)}
         >
-          <option value="">Select local branch</option>
-          {repo.local.map((b) => (
-            <option
-              key={b.name}
-              value={b.name}
-              disabled={b.name === repo.branch}
-            >
-              {b.name}
-            </option>
-          ))}
-        </select>
+          Save preference
+        </Button>
         <Button
           type="button"
           size="sm"
           variant="outline"
-          disabled={blocked || !target}
-          onClick={() => {
+          disabled={blocked || !target || target === repo.branch}
+          onClick={async () => {
             if (
-              window.confirm(
+              await confirm(
                 "Switch the entire working tree at " +
                   repo.root +
                   " from " +
@@ -142,104 +171,170 @@ function RepositoryRow({
         >
           Switch branch
         </Button>
-      </div>
-      <details className="text-xs text-muted-foreground">
-        <summary className="cursor-pointer">
-          Local branches ({repo.local.length}) · Remote-tracking branches (
-          {repo.remote.length})
-        </summary>
-        <p className="mt-2 break-all">
-          Local · {repo.local.map((b) => b.name).join(", ") || "None"}
-        </p>
-        <p className="break-all">
-          Remotes · {repo.remotes.join(", ") || "None"}
-        </p>
-        <p className="break-all">
-          Remote-tracking · {repo.remote.join(", ") || "None"}
-        </p>
-      </details>
+      </BranchChoice>
+      <p className="text-xs wrap-anywhere text-muted-foreground">
+        {repo.preferred
+          ? "On start · Use saved branch when the working tree is clean."
+          : "On start · Keep current branch."}{" "}
+        Explicit profile branches take priority.
+      </p>
     </article>
   )
 }
 
-export function SourceControl({ projectId }: { projectId: string }) {
+export function SourceControl({
+  projectId,
+  service,
+}: {
+  projectId: string
+  service?: { id: string; name: string }
+}) {
+  const title = useRef<HTMLHeadingElement>(null)
+  const label = service
+    ? "Source Control for " + service.name
+    : "Source Control"
   const client = useQueryClient()
-  const query = useSource(projectId, true)
+  const query = useSource(projectId, !service)
   const mutation = useMutation({
     mutationFn: (input: SourceRequest) => sourceControl(input),
     onMutate: () => client.cancelQueries({ queryKey: key(projectId) }),
     onSuccess: (data) => client.setQueryData(key(projectId), data),
     onSettled: (_data, _error, input) => {
-      if (input.action === "switch")
+      if (input.action !== "status")
         void client.invalidateQueries({ queryKey: ["projects"] })
     },
     retry: false,
   })
   const busy = query.isFetching || mutation.isPending
   const state = query.data
+  const repositories = state?.repositories.filter(
+    (repo) => !service || repo.services.some((s) => s.id === service.id)
+  )
   return (
-    <section
-      className="min-w-0 rounded-xl border bg-card px-5"
-      aria-label="Source Control"
+    <Dialog
+      onOpenChange={(open) => {
+        if (open && !busy) {
+          mutation.reset()
+          void query.refetch()
+        }
+      }}
     >
-      <div className="flex items-center justify-between gap-3 py-3">
-        <h2 className="font-semibold">Source Control</h2>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={busy}
-          onClick={() =>
-            mutation.mutate({ action: "status", projectId, refresh: true })
-          }
+      {service ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DialogTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={label}
+              >
+                <GitBranch />
+              </Button>
+            </DialogTrigger>
+          </TooltipTrigger>
+          <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+      ) : (
+        <DialogTrigger asChild>
+          <Button type="button" variant="ghost">
+            <GitBranch />
+            Source Control
+          </Button>
+        </DialogTrigger>
+      )}
+      <DialogContent
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          title.current?.focus()
+        }}
+        className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] sm:max-w-2xl"
+      >
+        <DialogHeader className="min-w-0 pr-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <DialogTitle ref={title} tabIndex={-1} className="outline-none">
+              Source Control
+            </DialogTitle>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() =>
+                mutation.mutate({ action: "status", projectId, refresh: true })
+              }
+            >
+              <RefreshCw className={busy ? "animate-spin" : ""} />
+              Refresh
+            </Button>
+          </div>
+          <DialogDescription className="wrap-anywhere">
+            {service
+              ? "Working tree for " + service.name
+              : "All project repositories, including those without services."}
+          </DialogDescription>
+        </DialogHeader>
+        <section
+          aria-label="Source Control"
+          className="min-w-0 overflow-y-auto overscroll-contain px-1"
         >
-          <RefreshCw className={busy ? "animate-spin" : ""} />
-          Refresh
-        </Button>
-      </div>
-      {query.isPending && (
-        <p role="status" className="pb-4 text-sm">
-          Checking local repositories…
-        </p>
-      )}
-      {(mutation.error || query.error) && (
-        <p role="alert" className="pb-4 text-sm text-destructive">
-          {(mutation.error ?? query.error)?.message}
-        </p>
-      )}
-      {state && !state.available && (
-        <p className="pb-4 text-sm">
-          Git is unavailable. Services can still run.
-        </p>
-      )}
-      {state?.partial && (
-        <p className="pb-4 text-sm">
-          Some repository information is unavailable. Switching is disabled
-          until a complete refresh.
-        </p>
-      )}
-      {state?.available && !state.partial && !state.repositories.length && (
-        <p className="pb-4 text-sm text-muted-foreground">
-          No Git working trees found.
-        </p>
-      )}
-      {state?.repositories.map((repo) => (
-        <RepositoryRow
-          key={repo.id + repo.revision}
-          repo={repo}
-          disabled={busy || state.partial || query.isError}
-          onSwitch={(target) =>
-            mutation.mutate({
-              action: "switch",
-              projectId,
-              repository: repo.id,
-              revision: repo.revision,
-              target,
-              confirmed: true,
-            })
-          }
-        />
-      ))}
-    </section>
+          {query.isPending && (
+            <p role="status" className="pb-4 text-sm">
+              Checking local repositories…
+            </p>
+          )}
+          {(mutation.error || query.error) && (
+            <p role="alert" className="pb-4 text-sm text-destructive">
+              {(mutation.error ?? query.error)?.message}
+            </p>
+          )}
+          {state && !state.available && (
+            <p className="pb-4 text-sm">
+              Git is unavailable. Services can still run.
+            </p>
+          )}
+          {state?.partial && (
+            <p className="pb-4 text-sm">
+              Some repository information is unavailable. Switching is disabled
+              until a complete refresh.
+            </p>
+          )}
+          {state?.available && !state.partial && !repositories?.length && (
+            <p className="pb-4 text-sm text-muted-foreground">
+              {service
+                ? "No Git working tree found for this service."
+                : "No Git working trees found."}
+            </p>
+          )}
+          {state &&
+            repositories?.map((repo) => (
+              <RepositoryRow
+                key={repo.id + repo.revision + repo.preferred}
+                onPrefer={(target) =>
+                  mutation.mutate({
+                    action: "prefer",
+                    projectId,
+                    repository: repo.id,
+                    revision: repo.revision,
+                    target,
+                  })
+                }
+                repo={repo}
+                disabled={busy || state.partial || query.isError}
+                onSwitch={(target) =>
+                  mutation.mutate({
+                    action: "switch",
+                    projectId,
+                    repository: repo.id,
+                    revision: repo.revision,
+                    target,
+                    confirmed: true,
+                  })
+                }
+              />
+            ))}
+        </section>
+      </DialogContent>
+    </Dialog>
   )
 }

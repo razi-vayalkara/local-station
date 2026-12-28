@@ -249,7 +249,11 @@ function ProjectManagementDialog({
       ) && count < 1,
   })
   const creating = target?.kind === "create"
-  const title = creating ? "Create project" : "Edit project"
+  const title = creating
+    ? target.focusDirectory
+      ? "Add project"
+      : "Create project"
+    : "Edit project"
 
   return (
     <Dialog
@@ -261,7 +265,7 @@ function ProjectManagementDialog({
       {target && (
         <DialogContent
           showCloseButton={false}
-          className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl"
+          className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] sm:max-w-xl md:has-[[data-configuring]]:max-w-[min(62rem,calc(100vw-2rem))]"
           onPointerDownOutside={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => {
             if (target.restoreFocus) {
