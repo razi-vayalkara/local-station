@@ -797,6 +797,31 @@ test("actual Windows execution retains distinct stdout and stderr and streams la
   }
 })
 
+test("only an explicit service profile can supply database URLs", () => {
+  const source: NodeJS.ProcessEnv = {
+    NODE_ENV: "test",
+    DATABASE_URL: "daemon",
+    TEST_DATABASE_URL: "daemon-test",
+    DIRECT_URL: "daemon-direct",
+  }
+  const child = createChildEnvironment(source, undefined, "win32", {
+    DATABASE_URL: "project",
+    TEST_DATABASE_URL: "project-test",
+    DIRECT_URL: "project-direct",
+    DEVSTATION_DATABASE_URL: "blocked",
+  })
+  assert.deepEqual(child, {
+    NODE_ENV: "test",
+    DATABASE_URL: "project",
+    TEST_DATABASE_URL: "project-test",
+    DIRECT_URL: "project-direct",
+  })
+  assert.equal(source.DATABASE_URL, "daemon")
+  assert.equal(source.TEST_DATABASE_URL, "daemon-test")
+  assert.equal(source.DIRECT_URL, "daemon-direct")
+  assert.deepEqual(createChildEnvironment(source), { NODE_ENV: "test" })
+})
+
 test("child environments filter daemon secrets and replace Windows keys case-insensitively", () => {
   const environment = createChildEnvironment(
     {

@@ -2491,7 +2491,7 @@ async function verifyBrowser() {
   const environmentFile = join(fixture, ".env.testing")
   await writeFile(
     environmentFile,
-    "\uFEFF# Test profile\r\nexport BROWSER_MARKER=testing\r\n"
+    "\uFEFF# Test profile\r\nPATH=ignored\r\nexport BROWSER_MARKER=testing\r\nDATABASE_URL=fixture\r\n"
   )
   const { result: fileInput } = await command("Runtime.evaluate", {
     expression: selector('#environment-import input[type="file"]'),
@@ -2500,6 +2500,9 @@ async function verifyBrowser() {
     files: [environmentFile],
     objectId: fileInput.objectId,
   })
+  await see("Skipped reserved variables: PATH.", '[role=dialog] [role=status]')
+  await press("Reveal DATABASE_URL", dialog)
+  await waitForValue(2, "fixture")
   await press("Reveal BROWSER_MARKER", dialog)
   await waitForValue(1, "testing")
   await press("Save Changes", dialog)
@@ -2512,6 +2515,11 @@ async function verifyBrowser() {
     assert.equal(rows[0].key, "BROWSER_MARKER")
     assert.equal(rows[0].sensitive, true)
     assert.equal(Object.hasOwn(rows[0], "value"), false)
+    if (name === "TESTING") {
+      assert.equal(rows[1].key, "DATABASE_URL")
+      assert.equal(rows[1].sensitive, true)
+      assert.equal(Object.hasOwn(rows[1], "value"), false)
+    }
   }
 
   // Seed a legacy non-sensitive row through the real API.
@@ -2578,7 +2586,8 @@ async function verifyBrowser() {
   await waitForValue(1, "")
   await chooseProfile("Testing")
   await waitForValue(1, "")
-  assert.equal(await valueOf(variableKey(2)), undefined)
+  assert.equal(await valueOf(variableKey(2)), "DATABASE_URL")
+  await waitForValue(2, "")
   await press("Lock BROWSER_MARKER", dialog)
   await waitFor(
     async () => (await fetchProfile("TESTING")).rows[0].locked,

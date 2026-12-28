@@ -1,3 +1,5 @@
+import { isProtectedEnvironmentKey } from "../contracts/service-environments.ts"
+
 export function parseEnvironmentImport(text: string) {
   const lines = text.replace(/^\uFEFF/, "").split(/\r\n?|\n/)
   const rows: { key: string; value: string }[] = []
@@ -44,5 +46,11 @@ export function parseEnvironmentImport(text: string) {
     })
   }
 
-  return rows
+  const skipped: string[] = []
+  const entries = rows.filter(({ key }) => {
+    if (!isProtectedEnvironmentKey(key)) return true
+    skipped.push(key)
+    return false
+  })
+  return { entries, skipped }
 }
