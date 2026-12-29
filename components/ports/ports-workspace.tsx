@@ -1,5 +1,6 @@
 "use client"
 
+import { useMutation } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import {
@@ -31,7 +32,9 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { useTerminalPanel } from "@/components/terminals/terminal-panel-provider"
-import type { DevelopmentPort } from "@/lib/contracts/ports"
+import { useToast } from "@/components/ui/toast"
+import { managedServiceBrowserUrl, type DevelopmentPort } from "@/lib/contracts/ports"
+import { openPortBrowser, PortApiError } from "@/lib/ports/browser-client"
 import { cn } from "@/lib/utils"
 import { usePortsWorkspace } from "./ports-workspace-provider"
 
@@ -314,6 +317,14 @@ function PortHeader({
   status: PortStatus
 }) {
   const panel = useTerminalPanel()
+  const { error: showErrorToast } = useToast()
+  const browser = useMutation({
+    mutationFn: openPortBrowser,
+    retry: false,
+    onError: (error) => showErrorToast(
+      error instanceof PortApiError ? error.message : "The default browser could not be opened."
+    ),
+  })
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">(
     "idle"
   )
@@ -366,12 +377,15 @@ function PortHeader({
         {port.pid || "unavailable"}
       </p>
       <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1">
-        {active && port.webUrl && (
-          <Button asChild variant="ghost" size="sm">
-            <a href={port.webUrl} target="_blank" rel="noopener noreferrer">
-              <ExternalLink data-icon="inline-start" />
-              Open browser
-            </a>
+        {active && (port.webUrl || managedServiceBrowserUrl(port)) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={browser.isPending}
+            onClick={() => browser.mutate(port.id)}
+          >
+            <ExternalLink data-icon="inline-start" />
+            {port.webUrl ? "Open browser" : "Open as HTTP"}
           </Button>
         )}
         {active && (

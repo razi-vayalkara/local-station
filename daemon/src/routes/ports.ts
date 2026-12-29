@@ -151,7 +151,7 @@ export function registerPortRoutes(
         listeners.find((item) => item.id === input.data.listenerId)
       )
       const url = listener.success
-        ? managedServiceBrowserUrl(listener.data)
+        ? listener.data.webUrl ?? managedServiceBrowserUrl(listener.data)
         : null
       if (!url)
         return context.json(
