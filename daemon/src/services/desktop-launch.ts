@@ -8,10 +8,15 @@ const openOnDesktop = Buffer.from(
   `
 $ErrorActionPreference = 'Stop'
 $shell = New-Object -ComObject Shell.Application
-$hwnd = 0
-$desktop = $shell.Windows().FindWindowSW(0, 0, 8, [ref]$hwnd, 1)
-if ($null -eq $desktop.Document.Application) { throw 'No interactive Windows desktop is available.' }
-$desktop.Document.Application.ShellExecute($env:DEVSTATION_DESKTOP_TARGET, $env:DEVSTATION_DESKTOP_ARGUMENT, $env:SystemRoot, 'open', 1)
+try {
+  $hwnd = 0
+  $desktop = $shell.Windows().FindWindowSW(0, 0, 8, [ref]$hwnd, 1)
+  $application = $desktop.Document.Application
+  if ($null -ne $application) { $shell = $application }
+} catch {
+  # Desktop enumeration may be denied even when ShellExecute is available.
+}
+$shell.ShellExecute($env:DEVSTATION_DESKTOP_TARGET, $env:DEVSTATION_DESKTOP_ARGUMENT, $env:SystemRoot, 'open', 1)
 [Environment]::Exit(0)
 `,
   "utf16le"

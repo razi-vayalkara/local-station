@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { copyFile, mkdir, rm, rmdir, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, readFile, rm, rmdir, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { test } from "node:test"
 
@@ -67,6 +67,27 @@ test("an unavailable editor returns an actionable error", { skip: process.platfo
   try {
     await assert.rejects(openProjectRoot("C:\\", { action: "editor", editor: "custom" }),
       (error) => error instanceof ProjectActionError && error.code === "EDITOR_NOT_FOUND")
+  } finally {
+    if (original === undefined) delete process.env.DEVSTATION_CUSTOM_EDITOR_EXE
+    else process.env.DEVSTATION_CUSTOM_EDITOR_EXE = original
+  }
+})
+
+test("Windows opens a project with spaces and shell characters as one editor argument", { skip: process.platform !== "win32" }, async (t) => {
+  const root = await createTemporaryProjectDirectory("devstation editor & fixture ")
+  t.after(() => rm(root, { recursive: true, force: true }))
+  // Node accepts a project folder as its argument and runs index.js.
+  await writeFile(join(root, "index.js"), 'require("node:fs").writeFileSync(require("node:path").join(__dirname, "opened"), process.argv[1])')
+  const original = process.env.DEVSTATION_CUSTOM_EDITOR_EXE
+  process.env.DEVSTATION_CUSTOM_EDITOR_EXE = process.execPath
+  try {
+    await openProjectRoot(root, { action: "editor", editor: "custom" })
+    for (let i = 0; i < 50; i++) {
+      const opened = await readFile(join(root, "opened"), "utf8").catch(() => "")
+      if (opened) return assert.equal(opened, root)
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    assert.fail("The fixture editor did not receive the project directory")
   } finally {
     if (original === undefined) delete process.env.DEVSTATION_CUSTOM_EDITOR_EXE
     else process.env.DEVSTATION_CUSTOM_EDITOR_EXE = original
