@@ -1,6 +1,6 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { BookOpen, ExternalLink } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -78,7 +78,7 @@ function NotesText({ text }: { text: string }) {
 
 export function ReleaseNotes() {
   const [selected, select] = useState<string>()
-  const [closed, setClosed] = useState(false)
+  const queryClient = useQueryClient()
   const installation = useQuery({
     queryKey: ["installed-release"],
     queryFn: checkInstallation,
@@ -86,7 +86,7 @@ export function ReleaseNotes() {
     retry: false,
   })
   const version = installation.data?.version
-  const announce = !!installation.data?.announce && !closed
+  const announce = !!installation.data?.announce
   const open = announce || selected !== undefined
   const history = useQuery({
     queryKey: ["release-history"],
@@ -137,13 +137,13 @@ export function ReleaseNotes() {
   const summary = active && bundled[active]
   function close() {
     if (announce && version) {
+      queryClient.setQueryData(["installed-release"], { ...installation.data, announce: false })
       try {
         localStorage.setItem(dismissal(version), "1")
       } catch {
         /* session only */
       }
     }
-    setClosed(true)
     select(undefined)
   }
 

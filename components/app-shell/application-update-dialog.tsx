@@ -11,8 +11,20 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { ApplicationUpdate } from "@/lib/application-update"
 
+const dismissalKey = "devstation.dismissedUpdateVersion"
+let inMemoryDismissal: string | undefined
+
+function readDismissedVersion() {
+  if (typeof window === "undefined") return undefined
+  try {
+    return window.localStorage.getItem(dismissalKey) ?? inMemoryDismissal
+  } catch {
+    return inMemoryDismissal
+  }
+}
+
 export function ApplicationUpdateDialog({ blocked }: { blocked: boolean }) {
-  const [dismissedVersion, setDismissedVersion] = useState<string>()
+  const [dismissedVersion, setDismissedVersion] = useState(readDismissedVersion)
   const { data: update } = useQuery({
     queryKey: ["application-update"],
     queryFn: async ({ signal }): Promise<ApplicationUpdate | null> => {
@@ -32,7 +44,17 @@ export function ApplicationUpdateDialog({ blocked }: { blocked: boolean }) {
 
   return (
     <Dialog open={!blocked && dismissedVersion !== update.version} onOpenChange={(open) => {
-      setDismissedVersion(open ? undefined : update.version)
+      if (open) {
+        setDismissedVersion(undefined)
+        return
+      }
+      setDismissedVersion(update.version)
+      inMemoryDismissal = update.version
+      try {
+        window.localStorage.setItem(dismissalKey, update.version)
+      } catch {
+        // Keep the dismissal across client-side navigation when storage is disabled.
+      }
     }}>
       <Tooltip>
         <TooltipTrigger asChild>
