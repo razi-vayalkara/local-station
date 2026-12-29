@@ -229,6 +229,25 @@ async function click(expression, label) {
   }, label)
   await evaluate(`(()=>{const el=${expression};el.focus();el.click()})()`)
 }
+async function verifyBrowserRequest(button, listenerId) {
+  // Observe the desktop request without opening a tab in the user's browser.
+  await evaluate(`(() => {
+    delete window.browserLaunch
+    const fetch = window.fetch
+    window.fetch = (url, options) => {
+      if (url !== "/api/ports/open-browser") return fetch(url, options)
+      window.browserLaunch = { method: options.method, body: JSON.parse(options.body) }
+      window.fetch = fetch
+      return Promise.resolve(Response.json({ ok: true, data: { opened: true } }))
+    }
+  })()`)
+  await click(button, "open running service in default browser")
+  await waitFor(() => evaluate("Boolean(window.browserLaunch)"), "browser launch request")
+  assert.deepEqual(await evaluate("window.browserLaunch"), {
+    method: "POST",
+    body: { listenerId },
+  })
+}
 function processGone(pid) {
   try {
     process.kill(pid, 0)
@@ -327,6 +346,8 @@ async function openBrowser(profile) {
   }
   for (const domain of ["Page", "Runtime", "Network"])
     await command(`${domain}.enable`, {}, 60_000)
+  // Keep release notifications out of the isolated process fixture.
+  await command("Network.setBlockedURLs", { urls: ["*/api/application-update"] })
 }
 
 try {
@@ -430,22 +451,7 @@ try {
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] })
   assert.equal(await evaluate(`getComputedStyle(${dot}).animationName`), "none")
   await command("Emulation.setEmulatedMedia", { features: [] })
-  // Observe the service-row request without opening a tab in the user's browser.
-  await evaluate(`(() => {
-    const fetch = window.fetch
-    window.fetch = (url, options) => {
-      if (url !== "/api/ports/open-browser") return fetch(url, options)
-      window.browserLaunch = { method: options.method, body: JSON.parse(options.body) }
-      window.fetch = fetch
-      return Promise.resolve(Response.json({ ok: true, data: { opened: true } }))
-    }
-  })()`)
-  await click(browserAction, "open running service in default browser")
-  await waitFor(() => evaluate("Boolean(window.browserLaunch)"), "browser launch request")
-  assert.deepEqual(await evaluate("window.browserLaunch"), {
-    method: "POST",
-    body: { listenerId: browserListener.id },
-  })
+  await verifyBrowserRequest(browserAction, browserListener.id)
   await evaluate(`(() => {
     const fetch = window.fetch
     window.fetch = (url, options) => {
@@ -602,6 +608,9 @@ try {
   )
   await navigate(`/projects/${projectId}`)
   await see("2 running")
+  await command("Emulation.setDeviceMetricsOverride", {
+    width: 1440, height: 900, deviceScaleFactor: 1, mobile: false,
+  })
   await navigate("/ports")
   const sidebar = 'nav[aria-label="Running ports"]'
   const selectedHeader = "[data-selected-port-header]"
@@ -749,6 +758,7 @@ try {
   assert.ok(
     await evaluate(`Boolean(${control("Copy address", selectedHeader)})`)
   )
+  await verifyBrowserRequest(control("Open as HTTP", selectedHeader), rootPort.id)
   await click(control("Details", selectedHeader), "selected-port details")
   await waitFor(
     () =>
@@ -1006,20 +1016,8 @@ try {
   await evaluate(
     "delete navigator.clipboard.writeText; delete window.devstationFixtureClipboard"
   )
-  assert.equal(
-    await evaluate(`${control("Open browser", selectedHeader)}?.href`),
-    verifiedUrl
-  )
   assert.equal((await fetch(verifiedUrl)).status, 200)
-  await click(control("Open browser", selectedHeader), "open browser")
-  await waitFor(
-    async () =>
-      (await command("Target.getTargets")).targetInfos.some(
-        (target) => target.url === verifiedUrl
-      ),
-    "Open browser creates a tab at the verified URL"
-  )
-  await command("Page.bringToFront")
+  await verifyBrowserRequest(control("Open browser", selectedHeader), recognizedId)
   await click(
     control("Collapse ports sidebar", "[data-inline-ports-sidebar]"),
     "desktop collapse"
