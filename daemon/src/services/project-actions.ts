@@ -162,9 +162,10 @@ export async function readEditorIcons(
 export class ProjectActionError extends Error {
   constructor(
     readonly code: "WINDOWS_REQUIRED" | "EDITOR_NOT_FOUND" | "DESKTOP_LAUNCH_FAILED",
-    message: string
+    message: string,
+    options?: ErrorOptions
   ) {
-    super(message)
+    super(message, options)
   }
 }
 
@@ -197,7 +198,7 @@ export async function openProjectRoot(savedRoot: string, input: ProjectAction) {
     const root = localPath(registeredRoot)
     const argument = root.endsWith("\\") ? `"${root}\\"` : `"${root}"`
     await launchOnDesktop(executable ?? root, executable ? argument : "")
-  } catch {
-    throw new ProjectActionError("DESKTOP_LAUNCH_FAILED", "Windows could not open the project.")
+  } catch (cause) {
+    throw new ProjectActionError("DESKTOP_LAUNCH_FAILED", "Windows could not open the project.", { cause })
   }
 }

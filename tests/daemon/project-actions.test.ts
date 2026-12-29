@@ -81,7 +81,13 @@ test("Windows opens a project with spaces and shell characters as one editor arg
   const original = process.env.DEVSTATION_CUSTOM_EDITOR_EXE
   process.env.DEVSTATION_CUSTOM_EDITOR_EXE = process.execPath
   try {
-    await openProjectRoot(root, { action: "editor", editor: "custom" })
+    await openProjectRoot(root, { action: "editor", editor: "custom" }).catch((error: unknown) => {
+      // The launch error contains only a fixed phase marker, not the target or shell output.
+      if (error instanceof ProjectActionError && error.cause instanceof Error) {
+        t.diagnostic(error.cause.message)
+      }
+      throw error
+    })
     for (let i = 0; i < 50; i++) {
       const opened = await readFile(join(root, "opened"), "utf8").catch(() => "")
       if (opened) return assert.equal(opened, root)
