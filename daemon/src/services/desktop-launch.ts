@@ -19,7 +19,7 @@ export function desktopEnvironment(source: NodeJS.ProcessEnv) {
   const inherited = new Map(
     Object.entries(createChildEnvironment(source)).map(([key, value]) => [key.toUpperCase(), value])
   )
-  const env: NodeJS.ProcessEnv = {}
+  const env: Record<string, string | undefined> = {}
   for (const key of desktopKeys) {
     const value = inherited.get(key.toUpperCase())
     if (value) env[key] = value
@@ -39,7 +39,8 @@ export function desktopEnvironment(source: NodeJS.ProcessEnv) {
   else
     for (const ext of [".COM", ".BAT", ".CMD"])
       if (!extensions.includes(ext)) env.PATHEXT += ";" + ext
-  return env
+  // Next requires NODE_ENV in its own runtime, but this child must omit it.
+  return env as NodeJS.ProcessEnv
 }
 
 // Launch from the interactive desktop so the target can outlive the daemon job.
