@@ -4,9 +4,37 @@ import test from "node:test"
 import {
   aggregateProjectRuntime,
   moduleFromPathname,
+  moveSidebarProject,
+  orderSidebarProjects,
   projectIdFromPathname,
   serviceIdFromPathname,
 } from "../../lib/app-shell/sidebar-presentation.js"
+
+test("sidebar keeps the saved order and appends new projects in server order", () => {
+  const projects = ["a", "b", "c", "d"].map((id) => ({ id }))
+  const ordered = orderSidebarProjects(projects, ["d", "removed", "b"])
+  assert.deepEqual(
+    ordered.map((p) => p.id),
+    ["d", "b", "a", "c"]
+  )
+  assert.deepEqual(
+    projects.map((p) => p.id),
+    ["a", "b", "c", "d"]
+  )
+})
+
+test("sidebar drops respect both edges, hidden projects and stale targets", () => {
+  const all = ["a", "hidden", "b", "c"].map((id) => ({ id }))
+  const shown = all.filter((p) => p.id !== "hidden")
+  const move = (from: string, to: string, after: boolean) =>
+    moveSidebarProject(all, shown, from, to, after)
+  assert.deepEqual(move("a", "c", true), ["b", "hidden", "c", "a"])
+  assert.deepEqual(move("c", "a", false), ["c", "hidden", "a", "b"])
+  assert.deepEqual(move("a", "c", false), ["b", "hidden", "a", "c"])
+  assert.equal(move("a", "b", false), undefined)
+  assert.equal(move("b", "b", true), undefined)
+  assert.equal(move("b", "removed", true), undefined)
+})
 
 const summary = {
   total: 2,
