@@ -38,12 +38,13 @@ internal static class InstalledShortcut
             link.GetArguments(value, value.Capacity);
             if (value.Length != 0) return false;
             link.GetDescription(value, value.Capacity);
-            return value.ToString() == Description(installationId);
+            return value.ToString() == Description(installationId) ||
+                value.ToString() == "DevStation installation " + installationId.ToString("N");
         }
         finally { Marshal.FinalReleaseComObject(instance); }
     }
 
-    private static string Description(Guid installationId) => "DevStation installation " + installationId.ToString("N");
+    private static string Description(Guid installationId) => "Local Station installation " + installationId.ToString("N");
 
     // Native Unicode IShellLinkW vtable, in Windows SDK order.
     [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

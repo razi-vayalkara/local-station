@@ -73,7 +73,7 @@ function Wait-WizardPage([string]$Name) {
     do {
         $parent.Refresh()
         if ($parent.HasExited) { throw "Setup exited before the '$Name' page." }
-        if (Select-String -LiteralPath $log -SimpleMatch "DevStation wizard: $Name" -Quiet -ErrorAction SilentlyContinue) {
+        if (Select-String -LiteralPath $log -SimpleMatch "Local Station wizard: $Name" -Quiet -ErrorAction SilentlyContinue) {
             [int[]]$processes = @($parent.Id) + @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($parent.Id)" |
                 ForEach-Object { $_.ProcessId })
             $window = [WizardWindow]::Find($processes)

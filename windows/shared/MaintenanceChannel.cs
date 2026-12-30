@@ -76,7 +76,9 @@ internal static class MaintenanceChannel
         using var pipe = new NamedPipeClientStream(".", PipeName(record.Generation), PipeDirection.InOut, PipeOptions.Asynchronous);
         await pipe.ConnectAsync(timeout.Token);
         using var server = WindowsPipe.Server(pipe, identity);
-        if (!record.Owner.Matches(server) || !server.Image.Equals(Path.Combine(install.Root, "DevStation.exe"), StringComparison.OrdinalIgnoreCase))
+        if (!record.Owner.Matches(server) ||
+            !(server.Image.Equals(Path.Combine(install.Root, "Local Station.exe"), StringComparison.OrdinalIgnoreCase) ||
+              server.Image.Equals(Path.Combine(install.Root, "DevStation.exe"), StringComparison.OrdinalIgnoreCase)))
             throw new UnauthorizedAccessException();
         using var caller = new WindowsPeer(Environment.ProcessId);
         var claim = new Caller(ProcessStamp.From(caller), install.Id, record.Generation, Guid.NewGuid());

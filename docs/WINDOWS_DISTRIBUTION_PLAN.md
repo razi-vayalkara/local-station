@@ -1,8 +1,8 @@
-# DevStation Windows distribution, CI/CD, and application updates
+# Local Station Windows distribution, CI/CD, and application updates
 
 Planning audit · 3 December 2026 · PR-29 approved in the original checkout. Later phases retain their approval gates.
 
-Start with **PR-29 · GitHub Actions CI Foundation** on `ci/github-workflows` from freshly verified `origin/main`. Keep the custom Next.js HTTP server and ship its Windows x64 runtime with a lightweight `DevStation.exe` launcher. The initial release requires Chrome App Mode and an existing PostgreSQL server. Promote reviewed versions from `main` to `release` and publish the complete installer through a draft GitHub Release. Use the same installer for in-app updates once the authenticity policy is approved.
+Start with **PR-29 · GitHub Actions CI Foundation** on `ci/github-workflows` from freshly verified `origin/main`. Keep the custom Next.js HTTP server and ship its Windows x64 runtime with a lightweight `Local Station.exe` launcher. The initial release requires Chrome App Mode and an existing PostgreSQL server. Promote reviewed versions from `main` to `release` and publish the complete installer through a draft GitHub Release. Use the same installer for in-app updates once the authenticity policy is approved.
 
 ## Evidence and scope
 
@@ -71,7 +71,7 @@ Start with **PR-29 · GitHub Actions CI Foundation** on `ci/github-workflows` fr
 
 ### 12. Launcher technology and operation
 
-**Decision.** `DevStation.exe` is a lightweight launcher/controller. Chrome is an initial prerequisite and Chrome App Mode is the desktop experience. Detect installed `chrome.exe` explicitly in registered per-user or machine locations, validate the resolved executable, and show a concise native startup error for missing Chrome or policy failures. Start the packaged `node.exe` runtimes with absolute paths and explicit argument lists. Verify the authenticated daemon instance and database readiness, then identify the expected web listener before launching Chrome. Build the loopback URL from the actual configured web port. Default invocation follows.
+**Decision.** `Local Station.exe` is a lightweight launcher/controller. Chrome is an initial prerequisite and Chrome App Mode is the desktop experience. Detect installed `chrome.exe` explicitly in registered per-user or machine locations, validate the resolved executable, and show a concise native startup error for missing Chrome or policy failures. Start the packaged `node.exe` runtimes with absolute paths and explicit argument lists. Verify the authenticated daemon instance and database readiness, then identify the expected web listener before launching Chrome. Build the loopback URL from the actual configured web port. Default invocation follows.
 
 ```text
 chrome.exe --app=http://127.0.0.1:7700 --user-data-dir="<DevStation browser directory>" --no-first-run --no-default-browser-check
@@ -85,7 +85,7 @@ Use `%LOCALAPPDATA%\DevStation\Browser` with user-scoped permissions. Preserve p
 
 ### 14. Installer technology and file layout
 
-**Decision.** Use provenance-verified Inno Setup 7.1.1 x64 to wrap the verified production package as `LocalStation-Setup-x64.exe`. Use a permanent AppId, Windows 11 x64 gating, and standard-user per-user install. Enable Desktop and Start Menu shortcuts by default and offer optional launch after readiness and Apps & Features registration. Use `%LOCALAPPDATA%\Programs\DevStation` or a validated custom location for binaries and `%LOCALAPPDATA%\DevStation` for persistent private state. An existing supported Google Chrome installation and reachable PostgreSQL are prerequisites. Setup can run offline with local prerequisites. Development requires no commercial-license purchase. Review commercial eligibility and concurrent CI compiler seats before production distribution. [PR #35 installer plan](prs/PR-35-windows-installer.md) · [Inno Setup](https://jrsoftware.org/inno-setup/downloads)
+**Decision.** Use provenance-verified Inno Setup 7.1.1 x64 to wrap the verified production package as `LocalStation-Setup-x64.exe`. Use a permanent AppId, Windows 11 x64 gating, and standard-user per-user install. Enable Desktop and Start Menu shortcuts by default and offer optional launch after readiness and Apps & Features registration. Use `%LOCALAPPDATA%\Programs\Local Station` or a validated custom location for binaries and `%LOCALAPPDATA%\DevStation` for persistent private state. In-place upgrades keep the registered installation directory and update the launcher, shortcuts and Installed apps entry. An existing supported Google Chrome installation and reachable PostgreSQL are prerequisites. Setup can run offline with local prerequisites. Development requires no commercial-license purchase. Review commercial eligibility and concurrent CI compiler seats before production distribution. [PR #35 installer plan](prs/PR-35-windows-installer.md) · [Inno Setup](https://jrsoftware.org/inno-setup/downloads)
 
 ### 15. Existing PostgreSQL prerequisite and provisioning
 

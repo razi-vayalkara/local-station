@@ -133,19 +133,33 @@ if ($env:DEVSTATION_STAGE_D_ACTION -eq 'control') {
   New-Item -Path $control | Out-Null
   New-ItemProperty -LiteralPath $control -Name Identity -Value $id | Out-Null
 }
-if ($env:DEVSTATION_STAGE_D_ACTION -eq 'cleanup') {
+if ($env:DEVSTATION_STAGE_D_ACTION -in 'cleanup','legacy-links') {
   if ($entry -or $d.Count -or $m.Count) {
     $journal = Get-Content -LiteralPath $journalFile -Encoding UTF8 -Raw | ConvertFrom-Json
     $owner = ([Guid]$journal.id).ToString('N')
     $destination = [string]$journal.destination
     foreach ($link in @($d,$m)) {
-      if ($link.Count -and ($link.target -ne (Join-Path $destination 'DevStation.exe') -or
-          $link.arguments -ne '' -or $link.description -ne "DevStation installation $owner")) {
+      $current = $link.target -eq (Join-Path $destination 'Local Station.exe') -and $link.description -eq "Local Station installation $owner"
+      $legacy = $link.target -eq (Join-Path $destination 'DevStation.exe') -and $link.description -eq "DevStation installation $owner"
+      if ($link.Count -and ($link.arguments -ne '' -or !($current -or $legacy))) {
         throw 'Unverified shortcut ownership'
       }
     }
     if ($entry -and ($entry.DevStationInstallationId -ne $owner -or $entry.InstallLocation -ne $destination)) {
       throw 'Unverified registration ownership'
+    }
+    if ($env:DEVSTATION_STAGE_D_ACTION -eq 'legacy-links') {
+      if (!$entry -or !$d.Count -or !$m.Count) { throw 'Missing fixture registration or links' }
+      $old = Join-Path $destination 'DevStation.exe'
+      $shell = New-Object -ComObject WScript.Shell
+      foreach ($file in @($desktop,$menu)) {
+        $shortcut = $shell.CreateShortcut($file)
+        $shortcut.TargetPath = $old
+        $shortcut.Description = "DevStation installation $owner"
+        $shortcut.Save()
+      }
+      Set-ItemProperty -LiteralPath "HKCU:\$reg" -Name DisplayIcon -Value $old
+      return '{}'
     }
     if ($entry) { Remove-Item -LiteralPath "HKCU:\$reg" }
     if ($d.Count) { Remove-Item -LiteralPath $desktop }
@@ -163,7 +177,7 @@ if ($env:DEVSTATION_STAGE_D_ACTION -eq 'cleanup') {
   displayName = $entry.DisplayName; location = $entry.InstallLocation
   uninstaller = $entry.UninstallString
   machine = Test-Path -LiteralPath "HKLM:\$reg"
-  desktop = $d; menu = $m; desktopPath = $desktop; menuPath = $menu
+  desktop = $d; menu = $m; desktopPath = $desktop; menuPath = $menu; icon = $entry.DisplayIcon
 } | ConvertTo-Json -Compress
 `
 
@@ -240,7 +254,7 @@ export async function verifyInstallerLifecycle({
     "Programs",
     major === "17" ? "Équipe 日本語" : "DevStation"
   )
-  const launcher = join(install, "DevStation.exe")
+  const launcher = join(install, "Local Station.exe")
   const marker = join(original.root, "Config", "Setup", "activation.json")
   const storageRoot = join(original.root, "State", "SQLite")
   const fileForFixture = async () => {
@@ -751,6 +765,13 @@ export async function verifyInstallerLifecycle({
             }
           }
           if (upgrade) {
+            if (compatibleOnly) {
+              await state("legacy-links")
+              const legacy = await state()
+              assert.equal(legacy.icon, join(install, "DevStation.exe"))
+              assert.equal(legacy.desktop.target, legacy.icon)
+              assert.equal(legacy.menu.target, legacy.icon)
+            }
             const interrupted = await begin("interrupted-upgrade", {
               maintain: true,
               selected: upgrade.setup,
@@ -810,6 +831,10 @@ export async function verifyInstallerLifecycle({
             )
             await oldInstaller.exited
             if (compatibleOnly) {
+              const branded = await state()
+              assert.equal(branded.icon, launcher)
+              assert.deepEqual(branded.desktop, acceptance.desktop)
+              assert.deepEqual(branded.menu, acceptance.menu)
               const installed = await startInstalledRuntime()
               const response = await fetch(`http://127.0.0.1:${installed.webPort}/api/release-notes`, {
                 redirect: "error", signal: AbortSignal.timeout(8000),
@@ -868,7 +893,7 @@ export async function verifyInstallerLifecycle({
                 browserStamp = state.browser
                 return true
               }, 90_000),
-              "Installed DevStation.exe did not open its isolated browser"
+              "Installed Local Station.exe did not open its isolated browser"
             )
             return identity
           }
@@ -1184,7 +1209,7 @@ export async function verifyInstallerLifecycle({
             await run(uninstaller,
               [...uninstallArgs, "/FIXTURECANCEL=1", `/LOG=${cancelledLog}`],
               { cwd: install, timeout: 60_000, allowedExitCodes: [0, 1] })
-            assert.match(await readFile(cancelledLog, "utf8"), /DevStation uninstall: removal did not proceed/)
+            assert.match(await readFile(cancelledLog, "utf8"), /Local Station uninstall: removal did not proceed/)
             assert.equal((await state()).uninstaller, afterRepair.uninstaller)
             assert(await exists(marker))
             assert.equal(launch.exitCode, null)

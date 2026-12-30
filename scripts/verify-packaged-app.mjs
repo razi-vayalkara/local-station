@@ -225,7 +225,7 @@ async function verifyApplication() {
     await rejectStartup(
       daemonArgs,
       { ...env, DEVSTATION_SQLITE_FILE: join(file, "unreachable.sqlite") },
-      /DevStation daemon failed to start/
+      /Local Station daemon failed to start/
     )
     upstream = startRuntime(daemonArgs, env)
     frontend = startRuntime(webArgs, env)

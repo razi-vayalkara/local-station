@@ -120,7 +120,7 @@ export async function stageWindowsLauncher(root, stage, version, options) {
   )
   const { size } = await stat(launcher)
   console.log(
-    `DevStation.exe: ${size} bytes (.NET ${launcherRelease.runtimeVersion}, SDK ${launcherRelease.sdkVersion})`
+    `Local Station.exe: ${size} bytes (.NET ${launcherRelease.runtimeVersion}, SDK ${launcherRelease.sdkVersion})`
   )
   assert(
     size <= 100 * 1024 * 1024,
