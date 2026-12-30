@@ -1,10 +1,25 @@
 "use client"
 
+import {
+  closestCenter,
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  useDndContext,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type KeyboardCoordinateGetter,
+} from "@dnd-kit/core"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Ellipsis,
   FolderOpen,
   FolderPlus,
+  GripVertical,
   LoaderCircle,
   PanelLeftClose,
   Pencil,
@@ -19,6 +34,7 @@ import {
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useMemo, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 
 import { RemoveProjectDialog } from "@/components/projects/remove-project-dialog"
 import { useProjectManagementDialogs } from "@/components/projects/project-management-dialogs"
@@ -38,12 +54,15 @@ import {
 } from "@/components/ui/tooltip"
 import {
   aggregateProjectRuntime,
+  moveSidebarProject,
+  orderSidebarProjects,
   projectIdFromPathname,
   type ProjectRuntimePresentation,
 } from "@/lib/app-shell/sidebar-presentation"
 import type { DaemonConnectionState } from "@/lib/contracts/daemon"
 import type { ProjectSummary } from "@/lib/contracts/projects"
 import { fetchDaemonStatus } from "@/lib/daemon/browser-client"
+import { setPreference, usePreferences } from "@/lib/preferences"
 import {
   fetchProjects,
   projectKeys,
@@ -86,19 +105,112 @@ function RuntimeIndicator({ status }: { status: ProjectRuntimePresentation }) {
   )
 }
 
+const projectCollision: CollisionDetection = (args) => {
+  const { pointerCoordinates: pointer, droppableRects, active } = args
+  if (!pointer) {
+    const [hit] = closestCenter(args)
+    const row = hit && droppableRects.get(hit.id)
+    const source = droppableRects.get(active.id)
+    return row && source
+      ? [{ id: hit.id, data: { after: row.top > source.top } }]
+      : []
+  }
+  const scroller = args.droppableContainers[0]?.node.current
+    ?.closest("[data-project-sidebar-scroll]")
+    ?.getBoundingClientRect()
+  if (
+    !scroller ||
+    pointer.x < scroller.left ||
+    pointer.x > scroller.right ||
+    pointer.y < scroller.top ||
+    pointer.y > scroller.bottom
+  )
+    return []
+  // Keep the rows stationary. The pointer's position within a row picks its edge.
+  let nearest
+  let distance = Infinity
+  for (const [id, rect] of droppableRects) {
+    const offset = pointer.y - (rect.top + rect.height / 2)
+    if (Math.abs(offset) < distance) {
+      distance = Math.abs(offset)
+      nearest = { id, data: { after: offset >= 0 } }
+    }
+  }
+  return nearest ? [nearest] : []
+}
+
+const projectKeyboardCoordinates: KeyboardCoordinateGetter = (
+  event,
+  { context, currentCoordinates }
+) => {
+  if (event.code !== "ArrowUp" && event.code !== "ArrowDown") return
+  event.preventDefault()
+  const down = event.code === "ArrowDown"
+  const current = context.over && context.droppableRects.get(context.over.id)
+  if (!current) return
+  const offsets = [...context.droppableRects.values()]
+    .map((row) => row.top - current.top)
+    .filter((offset) => (down ? offset > 0 : offset < 0))
+  if (!offsets.length) return
+  return {
+    x: currentCoordinates.x,
+    y:
+      currentCoordinates.y +
+      (down ? Math.min(...offsets) : Math.max(...offsets)),
+  }
+}
+
+function ProjectDragPreview({ projects }: { projects: ProjectSummary[] }) {
+  const { active } = useDndContext()
+  if (!active) return null
+  // Keep the preview clear of the line's leading dot and the drawer's clipping.
+  return createPortal(
+    <DragOverlay dropAnimation={null} className="pointer-events-none">
+      <div className="flex h-8 w-fit max-w-[85%] translate-x-10 items-center gap-2 rounded-md bg-popover/90 px-2 text-sm text-popover-foreground shadow-lg ring-1 ring-blue-500/50">
+        <FolderOpen className="size-4 shrink-0" />
+        <span className="truncate">
+          {projects.find((project) => project.id === active.id)?.name}
+        </span>
+      </div>
+    </DragOverlay>,
+    document.body
+  )
+}
+
+function ProjectDropLine({ id }: { id: string }) {
+  const { collisions, active } = useDndContext()
+  const hit = collisions?.[0]
+  if (hit?.id !== id || active?.id === id) return null
+  return (
+    <span
+      aria-hidden="true"
+      data-project-drop-line={hit.data?.after ? "after" : "before"}
+      className={cn(
+        "pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded-full bg-blue-500 before:absolute before:-top-0.5 before:size-1.5 before:rounded-full before:bg-blue-500",
+        hit.data?.after ? "-bottom-0.5" : "-top-0.5"
+      )}
+    />
+  )
+}
+
 function ProjectRow({
   project,
   selected,
   daemonState,
   onNavigate,
   onEdit,
+  canReorder,
 }: {
   project: ProjectSummary
   selected: boolean
   daemonState?: DaemonConnectionState
   onNavigate?(): void
   onEdit(projectId: string): void
+  canReorder: boolean
 }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } =
+    useDraggable({ id: project.id, disabled: !canReorder })
+  const { setNodeRef: setDropRef } = useDroppable({ id: project.id })
   const client = useQueryClient()
   const [menuOpen, setMenuOpen] = useState(false)
   const [operationMessage, setOperationMessage] = useState("")
@@ -145,21 +257,52 @@ function ProjectRow({
   })
 
   return (
-    <li className="group relative" data-project-navigation-item>
+    <li
+      ref={setDropRef}
+      className="group relative"
+      data-project-navigation-item
+    >
+      <ProjectDropLine id={project.id} />
       <Link
+        ref={setNodeRef}
+        draggable={false}
+        onPointerDown={(event) => {
+          if (event.pointerType === "mouse") listeners?.onPointerDown(event)
+        }}
         href={`/projects/${project.id}`}
         aria-current={selected ? "page" : undefined}
         title={project.name}
         onClick={onNavigate}
         className={cn(
           projectRowClass,
+          isDragging && "opacity-40",
           selected && "bg-sidebar-accent text-sidebar-accent-foreground"
         )}
       >
-        <FolderOpen aria-hidden="true" className="size-4 shrink-0" />
+        <FolderOpen
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0",
+            canReorder &&
+              "group-focus-within:invisible group-hover:invisible pointer-coarse:invisible"
+          )}
+        />
         <span className="min-w-0 flex-1 truncate">{project.name}</span>
         <RuntimeIndicator status={status} />
       </Link>
+      {canReorder && (
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          aria-label={`Reorder ${project.name}`}
+          title="Drag to reorder"
+          className="absolute top-0 left-0 flex size-9 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 focus-visible:ring-sidebar-ring active:cursor-grabbing pointer-coarse:opacity-100"
+        >
+          <GripVertical className="size-4" />
+        </button>
+      )}
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <Button
@@ -274,15 +417,28 @@ export function ProjectsContextualSidebar({
     queryFn: ({ signal }) => fetchDaemonStatus(signal),
     retry: 1,
   })
+  const { preferences } = usePreferences()
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: projectKeyboardCoordinates })
+  )
+  const ordered = useMemo(
+    () =>
+      orderSidebarProjects(
+        projects.data ?? [],
+        preferences.projectSidebarOrder
+      ),
+    [projects.data, preferences.projectSidebarOrder]
+  )
   const filtered = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase()
-    if (!needle) return projects.data ?? []
-    return (projects.data ?? []).filter((project) =>
+    if (!needle) return ordered
+    return ordered.filter((project) =>
       `${project.name} ${project.description ?? ""} ${project.rootPath}`
         .toLocaleLowerCase()
         .includes(needle)
     )
-  }, [projects.data, search])
+  }, [ordered, search])
   const disconnected =
     projects.error instanceof ProjectApiError &&
     ["DAEMON_UNAVAILABLE", "DAEMON_NOT_CONFIGURED"].includes(
@@ -437,18 +593,37 @@ export function ProjectsContextualSidebar({
           </div>
         ) : (
           <nav aria-label="Registered projects">
-            <ul className="grid grid-cols-1 gap-0.5">
-              {filtered.map((project) => (
-                <ProjectRow
-                  key={project.id}
-                  project={project}
-                  selected={project.id === selectedId}
-                  daemonState={daemon.data?.state}
-                  onNavigate={onNavigate}
-                  onEdit={openEditProject}
-                />
-              ))}
-            </ul>
+            <DndContext
+              sensors={sensors}
+              collisionDetection={projectCollision}
+              onDragEnd={({ active, collisions }) => {
+                const hit = collisions?.[0]
+                if (!hit) return
+                const order = moveSidebarProject(
+                  ordered,
+                  filtered,
+                  String(active.id),
+                  String(hit.id),
+                  Boolean(hit.data?.after)
+                )
+                if (order) setPreference("projectSidebarOrder", order)
+              }}
+            >
+              <ul className="grid grid-cols-1 gap-0.5">
+                {filtered.map((project) => (
+                  <ProjectRow
+                    key={project.id}
+                    project={project}
+                    canReorder={filtered.length > 1}
+                    selected={project.id === selectedId}
+                    daemonState={daemon.data?.state}
+                    onNavigate={onNavigate}
+                    onEdit={openEditProject}
+                  />
+                ))}
+              </ul>
+              <ProjectDragPreview projects={filtered} />
+            </DndContext>
           </nav>
         )}
       </div>
