@@ -127,7 +127,7 @@ internal sealed class InstanceStore(LauncherConfiguration config, LogonIdentity 
         var previous = Read();
         if (previous is null) return;
         if (previous.Phase == "uncertain" || Live(previous.Owner, "launcher"))
-            throw new LauncherException("OWNERSHIP_UNCERTAIN", "A previous DevStation instance still has unresolved ownership.");
+            throw new LauncherException("OWNERSHIP_UNCERTAIN", "A previous Local Station instance still has unresolved ownership.");
         // Kernel job handle rundown can lag behind release of the controller's file lock.
         for (int attempt = 0; attempt < 40; attempt++)
         {
@@ -140,7 +140,7 @@ internal sealed class InstanceStore(LauncherConfiguration config, LogonIdentity 
             }
             await Task.Delay(100, stop);
         }
-        throw new LauncherException("STALE_OWNERSHIP", "A previous DevStation process or listener has not cleared.");
+        throw new LauncherException("STALE_OWNERSHIP", "A previous Local Station process or listener has not cleared.");
     }
 
     private static bool Live(ProcessStamp? stamp, string role)

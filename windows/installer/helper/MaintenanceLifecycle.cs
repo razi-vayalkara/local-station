@@ -39,9 +39,10 @@ internal static partial class SetupHost
         using var machineKey = machine.OpenSubKey(registryPath);
         if (machineKey is not null || store.HasLegacy) throw new SetupFailure("EXISTING_INSTALLATION");
         using var existing = registry.OpenSubKey(registryPath);
-        // Existing DevStation registrations and owned shortcuts keep their name during an in-place upgrade.
+        // Verify old registrations under their original identity until publication.
         string? registeredName = existing?.GetValue("DisplayName") as string;
         string displayName = fixture ? scope : registeredName is PreviewName or LegacyProductName ? registeredName : ProductName;
+        string publishedName = fixture ? scope : ProductName;
         if (!store.HasCurrent && detect) return new SafeResult(true, "fresh");
         if (!store.HasCurrent) throw new SetupFailure("EXISTING_INSTALLATION");
         string journalPath = Path.Combine(store.JournalRoot, MaintenanceChannel.JournalName);
@@ -51,7 +52,9 @@ internal static partial class SetupHost
         var current = store.Read();
         var registration = current.Registration;
         string root = registration.RuntimeRoot;
-        string executable = Path.Combine(root, "DevStation.exe");
+        string executable = Path.Combine(root, "Local Station.exe");
+        string legacyExecutable = Path.Combine(root, "DevStation.exe");
+        string registeredExecutable = existing?.GetValue("DisplayIcon") as string == legacyExecutable ? legacyExecutable : executable;
         string parent = Path.GetDirectoryName(root)!;
         var identity = LogonIdentity.Current();
         var config = new LauncherConfiguration(store.Root,
@@ -73,7 +76,7 @@ internal static partial class SetupHost
             journal = StrictJson.Read<MaintenanceJournal>(json.RootElement, JournalFields);
             if (journal.Id != registration.InstallationId || journal.Generation != registration.Generation ||
                 journal.Work == Guid.Empty || journal.Operation is not ("replace" or "remove") ||
-                journal.Phase is not ("staging" or "schema-authorized" or "schema-migrating" or "evacuating" or "placing" or "ready" or "removing" or "rollback-evacuating" or "rollback-placing" or "rollback-ready"))
+                journal.Phase is not ("staging" or "schema-authorized" or "schema-migrating" or "evacuating" or "placing" or "ready" or "publishing" or "removing" or "rollback-evacuating" or "rollback-placing" or "rollback-ready"))
                 throw new SetupFailure("INSTALLATION_RECOVERY_REQUIRED");
         }
         InstallationActivation? activation = PrivateFiles.Exists(activationPath) ? InstallationActivation.Read(store, "activation.json") : null;
@@ -102,8 +105,8 @@ internal static partial class SetupHost
 
         string? uninstaller = existing?.GetValue("UninstallString") as string;
         if (existing is not null)
-            CheckRegistration(existing, registration.InstallationId, root, displayName, executable, oldVersion,
-                journal is not null ? journal.NewVersion : oldVersion);
+            CheckRegistration(existing, registration.InstallationId, root, displayName, registeredExecutable, oldVersion,
+                journal is not null ? journal.NewVersion : oldVersion, journal?.Phase == "publishing");
         if (journal is null && retained is not null && activation is null && existing is not null)
             throw new SetupFailure("REGISTRATION_CONFLICT");
 
@@ -162,7 +165,7 @@ internal static partial class SetupHost
 
         if (publish)
         {
-            if (journal is not { Phase: "ready", Operation: "replace" } ||
+            if (journal is not { Phase: "ready" or "publishing", Operation: "replace" } ||
                 Digest(request, "manifestSha256") != journal.NewManifest || StrictJson.Text(request, "version", 32) != journal.NewVersion)
                 throw new SetupFailure("INSTALLATION_RECOVERY_REQUIRED");
             using var owner = await MaintenanceWriterFence.AcquireAsync(store, config, identity, setupLock, stop);
@@ -177,22 +180,31 @@ internal static partial class SetupHost
                 throw new SetupFailure("REGISTRATION_CONFLICT");
             SafePaths.Verify(installer);
             SafePaths.Verify(Path.ChangeExtension(installer, ".dat"));
+            // From here on, recovery resumes publication. Rolling back the files
+            // alone would leave shortcuts pointing at a missing launcher.
+            Save(journal = journal with { Phase = "publishing" });
+            if (journal.Desktop) UpgradeLink(Environment.SpecialFolder.DesktopDirectory);
+            if (journal.StartMenu) UpgradeLink(Environment.SpecialFolder.Programs);
             if (existing is null)
             {
                 var publishJournal = new InstallJournal(registration.InstallationId, root, journal.NewManifest, "publishing", journal.Desktop, journal.StartMenu);
-                PublishRegistration(registry, publishJournal, installer, executable, journal.NewVersion, uninstallName, displayName);
+                PublishRegistration(registry, publishJournal, installer, executable, journal.NewVersion, uninstallName, publishedName);
             }
             else
             {
                 using var write = registry.OpenSubKey(registryPath, writable: true) ?? throw new SetupFailure("REGISTRATION_CONFLICT");
                 write.SetValue("UninstallString", "\"" + installer + "\"");
                 write.SetValue("DisplayVersion", journal.NewVersion);
+                write.SetValue("DisplayIcon", executable);
+                if (!fixture)
+                {
+                    write.SetValue("Publisher", ProductName);
+                    write.SetValue("DisplayName", ProductName);
+                }
                 write.Flush();
             }
-            if (journal.Desktop) PublishLink(store, registration.InstallationId, Environment.SpecialFolder.DesktopDirectory, executable, displayName);
-            if (journal.StartMenu) PublishLink(store, registration.InstallationId, Environment.SpecialFolder.Programs, executable, displayName);
             using (var verified = registry.OpenSubKey(registryPath) ?? throw new SetupFailure("REGISTRATION_CONFLICT"))
-                CheckRegistration(verified, registration.InstallationId, root, displayName, executable, journal.NewVersion, journal.NewVersion);
+                CheckRegistration(verified, registration.InstallationId, root, publishedName, executable, journal.NewVersion, journal.NewVersion);
             SaveInstalledManifest(store, root, journal.NewManifest);
             store.Files.Publish(activationPath, StrictJson.Write(binding), replace: PrivateFiles.Exists(activationPath));
             // Record only a published forward transition. The launcher ignores a
@@ -277,6 +289,11 @@ internal static partial class SetupHost
             }
             desktop = retained?.Desktop ?? desktop;
             menu = retained?.StartMenu ?? menu;
+            if (replace && displayName != publishedName)
+            {
+                if (desktop) CheckDestination(Environment.SpecialFolder.DesktopDirectory);
+                if (menu) CheckDestination(Environment.SpecialFolder.Programs);
+            }
             if (activation is not null)
                 SaveInstalledManifest(store, root, oldDigest, useSaved: true);
             journal = new(registration.InstallationId, registration.Generation, remove ? "remove" : "replace", "staging",
@@ -326,7 +343,7 @@ internal static partial class SetupHost
                 await VerifySchema(root, journal.OldManifest);
                 store.Files.Publish(Path.Combine(store.JournalRoot, "candidate.json"), StrictJson.Write(restored), replace: true);
                 launcherLease.Dispose();
-                await ProbeAsync(store, executable, stop);
+                await ProbeAsync(store, registeredExecutable, stop);
                 Save(journal = journal with { Phase = "rollback-ready" });
             }
             else
@@ -427,7 +444,7 @@ internal static partial class SetupHost
         // The setup lease and recovery journal keep ordinary activation blocked while the probe acquires owner.lock.
         launcherLease.Dispose();
         long readiness = await ProbeAsync(store, executable, stop);
-        Save(journal with { Phase = "ready" });
+        if (journal.Phase != "publishing") Save(journal with { Phase = "ready" });
         return new { ok = true, state = "runtime-ready", readinessMilliseconds = readiness, shutdownMilliseconds,
             operationMilliseconds = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds };
 
@@ -463,12 +480,29 @@ internal static partial class SetupHost
             if (!result.GetProperty("ok").GetBoolean()) throw new SetupFailure("SQLITE_RECOVERY_REQUIRED");
         }
 
+        void CheckDestination(Environment.SpecialFolder kind)
+        {
+            string path = Path.Combine(Environment.GetFolderPath(kind), publishedName + ".lnk");
+            if (!PrivateFiles.Exists(path)) return;
+            SafePaths.Verify(path);
+            if (!InstalledShortcut.Matches(path, executable, registration.InstallationId))
+                throw new SetupFailure("SHORTCUT_CONFLICT");
+        }
+
+        void UpgradeLink(Environment.SpecialFolder kind)
+        {
+            // A Local Station shortcut from an earlier release may still target DevStation.exe.
+            PublishLink(store, registration.InstallationId, kind, executable, publishedName,
+                displayName == publishedName ? registeredExecutable : null);
+            if (displayName != publishedName) RemoveLink(kind);
+        }
+
         bool VerifyLink(Environment.SpecialFolder kind)
         {
             string path = Path.Combine(Environment.GetFolderPath(kind), displayName + ".lnk");
             if (!PrivateFiles.Exists(path)) return false;
             SafePaths.Verify(path);
-            if (!InstalledShortcut.Matches(path, executable, registration.InstallationId)) throw new SetupFailure("SHORTCUT_CONFLICT");
+            if (!InstalledShortcut.Matches(path, registeredExecutable, registration.InstallationId)) throw new SetupFailure("SHORTCUT_CONFLICT");
             return true;
         }
 
@@ -483,7 +517,7 @@ internal static partial class SetupHost
     private static int WorkloadCount(JsonElement workload, string name) => workload.GetProperty(name).GetProperty("count").GetInt32();
 
     private static void CheckRegistration(RegistryKey current, Guid id, string root, string displayName,
-        string executable, string oldVersion, string newVersion)
+        string executable, string oldVersion, string newVersion, bool publishing = false)
     {
         string? command = current.GetValue("UninstallString") as string;
         const int ExpectedValues = 9;
@@ -491,7 +525,8 @@ internal static partial class SetupHost
             current.GetValue("DevStationInstallationId") as string != id.ToString("N") ||
             current.GetValue("DisplayName") as string != displayName ||
             current.GetValue("InstallLocation") as string != root || current.GetValue("DisplayIcon") as string != executable ||
-            current.GetValue("Publisher") as string != (displayName == ProductName ? ProductName : LegacyProductName) ||
+            (current.GetValue("Publisher") as string != (displayName == ProductName ? ProductName : LegacyProductName) &&
+                !(publishing && displayName is LegacyProductName or PreviewName && current.GetValue("Publisher") as string == ProductName)) ||
             !Equals(current.GetValue("NoModify"), 1) || !Equals(current.GetValue("NoRepair"), 1) ||
             current.GetValue("DisplayVersion") as string is not { } version || version != oldVersion && version != newVersion ||
             command is null || !command.StartsWith('"') || !command.EndsWith('"') ||

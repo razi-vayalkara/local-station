@@ -29,7 +29,7 @@ const source = resolve(process.argv[2])
 const local = await realpath(await localAppData())
 const temp = await realpath(tmpdir())
 const runtime = await mkdtemp(join(temp, "devstation-launcher-startup-"))
-const executable = join(runtime, "DevStation.exe")
+const executable = join(runtime, "Local Station.exe")
 const paths = []
 const environment = {
   ...process.env,

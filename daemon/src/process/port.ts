@@ -34,7 +34,7 @@ export async function assertPortAvailable(
   timeoutMs = 1_000
 ): Promise<void> {
   if (port === null) return
-  if (protectedPorts.has(port)) throw new ProcessControlError("PORT_CONFLICT", "The configured port is reserved by DevStation.")
+  if (protectedPorts.has(port)) throw new ProcessControlError("PORT_CONFLICT", "The configured port is reserved by Local Station.")
   const conflict = registry.values().find((entry) =>
     entry.serviceId !== serviceId &&
     entry.configuredPort === port &&

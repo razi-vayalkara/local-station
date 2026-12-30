@@ -59,7 +59,7 @@ const workspace = await mkdtemp(join(temp, "devstation-launcher-smoke-"))
 const root = values.relocate
   ? join(workspace, "DevStation installé 日本語")
   : source
-const executable = join(root, "DevStation.exe")
+const executable = join(root, "Local Station.exe")
 const browserProfile = join(workspace, "Independent Chrome profile")
 const extract = join(workspace, "extract")
 const fixtureExtract = join(workspace, "failure-extract")
@@ -582,7 +582,7 @@ async function smoke() {
     await expectStartupStatus(launch(invalid), "INVALID_CONFIGURATION")
     const partial = join(workspace, "DevStation partial runtime")
     await mkdir(partial)
-    const copiedExe = join(partial, "DevStation.exe")
+    const copiedExe = join(partial, "Local Station.exe")
     await copyFile(executable, copiedExe)
     const missingRuntime = await fixture(web, daemon, legacyFixtureUrl, partial)
     missingRuntime.executable = copiedExe

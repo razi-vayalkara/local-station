@@ -50,7 +50,7 @@ const legacyEntryPoints = {
 const previousEntryPoints = { ...legacyEntryPoints, launcher: "DevStation.exe" }
 export const entryPoints = {
   node: legacyEntryPoints.node, web: legacyEntryPoints.web, daemon: legacyEntryPoints.daemon,
-  launcher: "DevStation.exe",
+  launcher: "Local Station.exe",
 }
 
 export const helpers = [
@@ -306,9 +306,10 @@ export async function verifyManifest(root, { allowLegacy = false } = {}) {
     legacy || previous || sqlite,
     "Unsupported runtime manifest version"
   )
+  const oldLauncher = allowLegacy && manifest.entryPoints?.launcher === previousEntryPoints.launcher
   assert.deepEqual(
     manifest.entryPoints,
-    legacy ? legacyEntryPoints : previous ? previousEntryPoints : entryPoints,
+    legacy ? legacyEntryPoints : previous ? previousEntryPoints : oldLauncher ? { ...entryPoints, launcher: previousEntryPoints.launcher } : entryPoints,
     "Invalid runtime entry points"
   )
   assert.equal(manifest.inventory, "third-party.json")
@@ -327,8 +328,10 @@ export async function verifyManifest(root, { allowLegacy = false } = {}) {
     assert(!retired, "Retired PostgreSQL tooling in SQLite runtime: " + retired)
   }
   const required = sqlite ? requiredFiles : legacy ? legacyRequiredFiles : [...legacyRequiredFiles, ...launcherRequiredFiles]
-  for (const file of required)
+  for (const path of required) {
+    const file = oldLauncher && path === entryPoints.launcher ? previousEntryPoints.launcher : path
     assert(expected.has(file), `Missing required file: ${file}`)
+  }
   if (!allowLegacy || sqliteRequiredFiles.some((path) => expected.has(path))) {
     for (const file of sqliteRequiredFiles)
       assert(expected.has(file), `Missing required file: ${file}`)
@@ -376,7 +379,7 @@ export async function verifyManifest(root, { allowLegacy = false } = {}) {
       license: launcherRelease.license,
       notices: launcherRelease.notices,
     })
-    await verifyX64Executable(runtimePath(root, entryPoints.launcher))
+    await verifyX64Executable(runtimePath(root, manifest.entryPoints.launcher))
   }
   assert.equal(
     application.version,

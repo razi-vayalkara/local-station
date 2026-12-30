@@ -78,8 +78,15 @@ async function firstExecutable(candidates: string[]) {
 async function customEditorPath(environment: NodeJS.ProcessEnv) {
   if (environment.DEVSTATION_CUSTOM_EDITOR_EXE) return environment.DEVSTATION_CUSTOM_EDITOR_EXE
   if (!environment.LOCALAPPDATA) return
+  for (const folder of ["Local Station", "DevStation"]) {
+    const value = await readEditorConfig(environment.LOCALAPPDATA, folder)
+    if (value !== undefined) return value
+  }
+}
+
+async function readEditorConfig(base: string, folder: string) {
   try {
-    const config = path.join(localPath(environment.LOCALAPPDATA), "DevStation", "custom-editor.txt")
+    const config = path.join(localPath(base), folder, "custom-editor.txt")
     const handle = await open(config, "r")
     try {
       const buffer = Buffer.alloc(4097)

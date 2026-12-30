@@ -33,7 +33,7 @@ internal sealed class MaintenanceWriterFence : IDisposable
         {
             // An accepted maintenance shutdown clears its record only after a clean drain.
             if (requireCleanShutdown && instances.Read() is not null)
-                throw new LauncherException("SHUTDOWN_NOT_CLEAN", "Setup could not verify a clean DevStation shutdown.");
+                throw new LauncherException("SHUTDOWN_NOT_CLEAN", "Setup could not verify a clean Local Station shutdown.");
             await instances.RecoverAsync(budget.Token);
             budget.Token.ThrowIfCancellationRequested();
             var fence = new MaintenanceWriterFence(config.Installation, setupLease, owner);
@@ -62,5 +62,5 @@ internal sealed class MaintenanceWriterFence : IDisposable
     public void Dispose() => ownerLease.Dispose();
 
     private static LauncherException Uncertain() =>
-        new("OWNERSHIP_UNCERTAIN", "DevStation could not verify that all application writers stopped.");
+        new("OWNERSHIP_UNCERTAIN", "Local Station could not verify that all application writers stopped.");
 }

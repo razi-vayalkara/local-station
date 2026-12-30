@@ -9,7 +9,8 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>../assets/devstation.ico</ApplicationIcon>
-    <AssemblyName>DevStation</AssemblyName>
+    <AssemblyName>Local Station</AssemblyName>
+    <Product>Local Station</Product>
     <AssemblyTitle>Local Station Windows Launcher</AssemblyTitle>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

@@ -49,7 +49,7 @@ internal sealed class LauncherConfiguration
         }
         else if (arguments.Length != 0)
         {
-            throw new LauncherException("INVALID_ARGUMENTS", "Open DevStation from its installation or a provisioned test fixture.");
+            throw new LauncherException("INVALID_ARGUMENTS", "Open Local Station from its installation or a provisioned test fixture.");
         }
 
         try
@@ -83,7 +83,7 @@ internal sealed class LauncherConfiguration
             InvalidOperationException or ArgumentException or FormatException or System.ComponentModel.Win32Exception or KeyNotFoundException)
         {
             throw new LauncherException("INVALID_CONFIGURATION",
-                "DevStation could not validate its installation registration or protected credentials. Repair the configuration for this Windows account.");
+                "Local Station could not validate its installation registration or protected credentials. Repair the configuration for this Windows account.");
         }
     }
 
@@ -207,7 +207,7 @@ internal sealed class LauncherConfiguration
         catch (Exception error) when (error is IOException or InvalidDataException or JsonException or
             UnauthorizedAccessException or System.ComponentModel.Win32Exception or KeyNotFoundException or FormatException)
         {
-            throw new LauncherException("SQLITE_RECOVERY_REQUIRED", "DevStation could not verify the protected SQLite selection.", error);
+            throw new LauncherException("SQLITE_RECOVERY_REQUIRED", "Local Station could not verify the protected SQLite selection.", error);
         }
     }
 

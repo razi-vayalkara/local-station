@@ -42,7 +42,7 @@ internal sealed class RuntimeController(LauncherConfiguration configuration, Run
         using var ownership = store.TryLock();
         if (ownership is null)
         {
-            if (probe) throw new LauncherException("OWNERSHIP_UNCERTAIN", "Another DevStation process owns the runtime.");
+            if (probe) throw new LauncherException("OWNERSHIP_UNCERTAIN", "Another Local Station process owns the runtime.");
             await ReopenAsync();
             return;
         }

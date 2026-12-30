@@ -236,7 +236,7 @@ export class PortManager {
         reason =
           listener.metadataStatus === "RESTRICTED"
             ? "The Windows critical-process or local user and privilege checks did not allow termination."
-            : "This process is protected DevStation or Windows infrastructure."
+            : "This process is protected Local Station or Windows infrastructure."
       } else if (
         managed?.owner &&
         listener.metadataStatus === "VERIFIED" &&

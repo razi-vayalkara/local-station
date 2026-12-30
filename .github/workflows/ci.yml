@@ -658,7 +658,7 @@ jobs:
           $group = "DevStation CI offline $fixture"
           $env:DEVSTATION_OFFLINE_INSTALLER_FIXTURE = $fixture
           $app = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "DevStation.StageD.$fixture\Programs\DevStation"
-          $programs = @((Join-Path $app 'DevStation.exe'), (Join-Path $app 'node\node.exe'))
+          $programs = @((Join-Path $app 'Local Station.exe'), (Join-Path $app 'node\node.exe'))
           foreach ($folder in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA)) {
             $chrome = Join-Path $folder 'Google\Chrome\Application\chrome.exe'
             if (Test-Path -LiteralPath $chrome) { $programs += $chrome }

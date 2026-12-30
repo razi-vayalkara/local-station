@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { test } from "node:test"
@@ -117,6 +117,17 @@ async function fixture(t) {
 test("accepts a complete file inventory", async (t) => {
   const { root } = await fixture(t)
   await verifyManifest(root)
+})
+
+test("only legacy inventory verification accepts the former Windows launcher", async (t) => {
+  const { root, save } = await fixture(t)
+  assert.equal(entryPoints.launcher, "Local Station.exe")
+  await rename(join(root, entryPoints.launcher), join(root, "DevStation.exe"))
+  await save((manifest) => {
+    manifest.entryPoints = { ...entryPoints, launcher: "DevStation.exe" }
+  })
+  await assert.rejects(verifyManifest(root), /Invalid runtime entry points/)
+  await verifyManifest(root, { allowLegacy: true })
 })
 
 test("rejects a mismatched Node distribution archive before extraction", async (t) => {
