@@ -22,7 +22,8 @@ import {
   updateProject,
   validateDirectory,
 } from "@/lib/projects/browser-client"
-import type { ProjectDetails } from "@/lib/contracts/projects"
+import { ProjectIconPicker } from "./project-icon"
+import { defaultProjectAppearance, type ProjectAppearance, type ProjectDetails } from "@/lib/contracts/projects"
 import { FolderBrowse } from "./folder-browse"
 import { selection, errors } from "@/lib/projects/workspace-draft"
 import {
@@ -58,6 +59,11 @@ export function ProjectForm({
   const moving = !!project && rootPath.trim() !== project.rootPath
   const provisioning = !project && !focusDirectory
   const { preferences } = usePreferences()
+  const initialAppearance = project?.appearance ?? defaultProjectAppearance
+  const [appearance, setAppearance] = useState(initialAppearance)
+  const appearanceChanged =
+    appearance.icon !== initialAppearance.icon ||
+    appearance.color !== initialAppearance.color
   const setup = useProjectSetup(name, description, preferences.projectBasePath)
   const wizard = (!project && focusDirectory) || moving
   const [second, setSecond] = useState(false)
@@ -73,6 +79,7 @@ export function ProjectForm({
   const invalid =
     draft && selected.filter((r) => Object.keys(errors(draft, r)).length)
   const dirty =
+    appearanceChanged ||
     (provisioning && setup.dirty) ||
     name !== (project?.name ?? "") ||
     rootPath !== (project?.rootPath ?? "") ||
@@ -81,13 +88,15 @@ export function ProjectForm({
     mutationFn: async () => {
       if (provisioning) {
         if (!setup.result.success) throw new Error("Invalid project")
-        return createProject(setup.result.data)
+        return createProject({ ...setup.result.data, appearance })
       }
       const input: {
+        appearance?: ProjectAppearance
         name: string
         description: string | null
         rootPath?: string
       } = { name: name.trim(), description: description.trim() || null }
+      if (!project || appearanceChanged) input.appearance = appearance
       if (draft && wizard) {
         const parsed = workspaceImportSchema.safeParse({
           ...selection(draft),
@@ -190,6 +199,8 @@ export function ProjectForm({
                   <Label htmlFor="project-name" className="text-sm font-medium">
                     Project name
                   </Label>
+                  <div className="flex items-center gap-2">
+                    <ProjectIconPicker value={appearance} onChange={setAppearance} />
                   <Input
                     id="project-name"
                     value={name}
@@ -200,6 +211,7 @@ export function ProjectForm({
                     }}
                     required
                   />
+                  </div>
                 </div>
                 {!provisioning && (
                   <div className="grid gap-2">
@@ -250,7 +262,7 @@ export function ProjectForm({
                 </div>
                 {provisioning && <RepositorySetup setup={setup} />}
               </div>
-              {provisioning && <FolderPreview setup={setup} />}
+              {provisioning && <FolderPreview setup={setup} appearance={appearance} />}
               {wizard && <Summary state={workspace} />}
               {canRegisterManually && (
                 <Label className="flex items-center gap-2">

@@ -528,7 +528,7 @@ test("Prisma deploys and records the separate SQLite migration on a disposable f
   new Database(file).close()
   prisma("deploy")
   prisma("deploy")
-  const schema = fileURLToPath(new URL("./schema.prisma", import.meta.url))
+  const schema = fileURLToPath(new URL("../../../prisma/sqlite/schema.prisma", import.meta.url))
   prisma(
     "diff",
     "--from-config-datasource",
@@ -544,7 +544,7 @@ test("Prisma deploys and records the separate SQLite migration on a disposable f
       )
       .pluck()
       .all()
-    assert.deepEqual(migrations, ["20261211120000_foundation", "20261222120000_workspace_import", "20261222170000_run_profiles", "20261227120000_full_stack"])
+    assert.deepEqual(migrations, ["20261211120000_foundation", "20261222120000_workspace_import", "20261222170000_run_profiles", "20261227120000_full_stack", "20261230120000_project_appearance"])
     assert.equal(deployed.pragma("integrity_check", { simple: true }), "ok")
   } finally {
     deployed.close()
@@ -595,6 +595,7 @@ test("relocated Windows runtime loads the native addon, generated client, and cu
     "prisma/sqlite/migrations/20261211120000_foundation/migration.sql", "prisma/sqlite/migrations/20261222120000_workspace_import/migration.sql",
   "prisma/sqlite/migrations/20261222170000_run_profiles/migration.sql",
   "prisma/sqlite/migrations/20261227120000_full_stack/migration.sql",
+  "prisma/sqlite/migrations/20261230120000_project_appearance/migration.sql",
   ]) {
     const target = join(stage, file)
     mkdirSync(dirname(target), { recursive: true })

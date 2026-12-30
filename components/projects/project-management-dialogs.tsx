@@ -1,6 +1,7 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { clearImportedAppearances, usePreferences } from "@/lib/preferences"
 import { LoaderCircle, RotateCw, X } from "lucide-react"
 import { usePathname, useRouter } from "next/navigation"
 import {
@@ -36,6 +37,7 @@ import {
 import type { ProjectDetails } from "@/lib/contracts/projects"
 import {
   fetchProject,
+  updateProject,
   projectKeys,
   ProjectApiError,
 } from "@/lib/projects/browser-client"
@@ -74,11 +76,47 @@ export function useProjectManagementDialogs() {
   return value
 }
 
+function useImportProjectAppearances() {
+  const client = useQueryClient()
+  const {
+    preferences: { projectAppearances },
+  } = usePreferences()
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current || !projectAppearances) return
+    started.current = true
+    async function importChoices() {
+      const completed: string[] = []
+      for (const [id, importAppearance] of Object.entries(
+        projectAppearances ?? {}
+      )) {
+        try {
+          const stored = await updateProject(id, { importAppearance })
+          if (stored.appearance) completed.push(id)
+        } catch (error) {
+          // Keep transient failures for the next startup.
+          if (
+            error instanceof ProjectApiError &&
+            error.code === "PROJECT_NOT_FOUND"
+          )
+            completed.push(id)
+        }
+      }
+      if (completed.length) {
+        clearImportedAppearances(completed)
+        await client.invalidateQueries({ queryKey: projectKeys.all })
+      }
+    }
+    void importChoices()
+  }, [client, projectAppearances])
+}
+
 export function ProjectManagementDialogProvider({
   children,
 }: {
   children: ReactNode
 }) {
+  useImportProjectAppearances()
   const pathname = usePathname()
   const router = useRouter()
   const [target, setTarget] = useState<DialogTarget>(null)

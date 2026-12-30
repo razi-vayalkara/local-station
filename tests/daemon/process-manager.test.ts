@@ -189,6 +189,8 @@ function project(root: string): ProjectRecord {
   return {
     id: projectId,
     name: "fixture",
+    icon: null,
+    iconColor: null,
     description: null,
     rootPath: root,
     createdAt: new Date(),

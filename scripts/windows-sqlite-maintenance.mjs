@@ -15,6 +15,7 @@ import {
   openActiveSqliteGeneration,
   publishSqliteGeneration,
   restoreSqliteBackup,
+  sqliteSchemaVersion,
   stageSqliteGeneration,
   verifyStagedOrUnwrittenSqlite,
 } from "../lib/persistence/sqlite-cutover.mjs"
@@ -179,10 +180,16 @@ async function run(operation, input, checkpoint) {
       migrateSqliteSchema(options)
       await checkpoint("verify-rollback")
       return { ok: true }
-    case "sqlite-verify":
+    case "sqlite-verify": {
       await checkpoint("verify-rollback")
-      openActiveSqliteGeneration(options).close()
+      const database = openActiveSqliteGeneration(options)
+      try {
+        assert.equal(database.pragma("user_version", { simple: true }), sqliteSchemaVersion)
+      } finally {
+        database.close()
+      }
       return { ok: true }
+    }
     case "sqlite-backup": {
       await checkpoint("verify-rollback")
       const receipt = await makeSqliteBackup(options, input.backupRoot)

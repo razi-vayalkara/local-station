@@ -49,6 +49,28 @@ async function withProject(run: (project: Project) => Promise<void>) {
   }
 }
 
+test("project appearance survives edits and a stale browser cannot override a reset", async () => {
+  const appearance = { icon: "rocket", color: "purple" } as const
+  const first = await createProject({ ...projectInput(), appearance }, database)
+  try {
+    await updateProject(first.id, { name: "Renamed" }, database)
+    const listed = (await listProjects(database)).find(row => row.id === first.id)
+    assert.equal(listed?.icon, "rocket")
+    assert.equal(listed?.iconColor, "purple")
+    await withProject(async ({id}) => {
+      const imported = await updateProject(id, { importAppearance: appearance }, database)
+      assert.equal(imported.icon, "rocket")
+      await updateProject(id, { appearance: { icon: "folder-open", color: "gray" } }, database)
+      const retained = await updateProject(id, { importAppearance: appearance }, database)
+      assert.equal(retained.icon, "folder-open")
+      assert.equal(retained.iconColor, "gray")
+      assert.equal((await getProject(first.id, database))?.icon, "rocket")
+    })
+  } finally {
+    await removeProject(first.id, database)
+  }
+})
+
 function serviceInput(projectId: string): Prisma.ServiceUncheckedCreateInput {
   return {
     projectId,

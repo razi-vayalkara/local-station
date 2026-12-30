@@ -19,9 +19,9 @@ import {
   Ellipsis,
   FolderOpen,
   FolderPlus,
-  GripVertical,
   LoaderCircle,
   PanelLeftClose,
+  Palette,
   Pencil,
   Play,
   Plus,
@@ -75,6 +75,7 @@ import {
   RuntimeApiError,
 } from "@/lib/services/runtime-browser-client"
 import { cn } from "@/lib/utils"
+import { ProjectIcon, ProjectIconDialog } from "./project-icon"
 
 const projectRowClass =
   "flex h-9 min-w-0 items-center gap-2 rounded-md px-2 pr-9 text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring"
@@ -163,14 +164,13 @@ const projectKeyboardCoordinates: KeyboardCoordinateGetter = (
 function ProjectDragPreview({ projects }: { projects: ProjectSummary[] }) {
   const { active } = useDndContext()
   if (!active) return null
+  const dragged = projects.find((project) => project.id === active.id)
   // Keep the preview clear of the line's leading dot and the drawer's clipping.
   return createPortal(
     <DragOverlay dropAnimation={null} className="pointer-events-none">
       <div className="flex h-8 w-fit max-w-[85%] translate-x-10 items-center gap-2 rounded-md bg-popover/90 px-2 text-sm text-popover-foreground shadow-lg ring-1 ring-blue-500/50">
-        <FolderOpen className="size-4 shrink-0" />
-        <span className="truncate">
-          {projects.find((project) => project.id === active.id)?.name}
-        </span>
+        <ProjectIcon value={dragged?.appearance} />
+        <span className="truncate">{dragged?.name}</span>
       </div>
     </DragOverlay>,
     document.body
@@ -213,6 +213,7 @@ function ProjectRow({
   const { setNodeRef: setDropRef } = useDroppable({ id: project.id })
   const client = useQueryClient()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [changingIcon, setChangingIcon] = useState(false)
   const [operationMessage, setOperationMessage] = useState("")
   const runtime = useQuery({
     queryKey: runtimeKeys.project(project.id),
@@ -279,14 +280,7 @@ function ProjectRow({
           selected && "bg-sidebar-accent text-sidebar-accent-foreground"
         )}
       >
-        <FolderOpen
-          aria-hidden="true"
-          className={cn(
-            "size-4 shrink-0",
-            canReorder &&
-              "group-focus-within:invisible group-hover:invisible pointer-coarse:invisible"
-          )}
-        />
+        <ProjectIcon value={project.appearance} />
         <span className="min-w-0 flex-1 truncate">{project.name}</span>
         <RuntimeIndicator status={status} />
       </Link>
@@ -297,11 +291,8 @@ function ProjectRow({
           {...attributes}
           {...listeners}
           aria-label={`Reorder ${project.name}`}
-          title="Drag to reorder"
-          className="absolute top-0 left-0 flex size-9 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 focus-visible:ring-sidebar-ring active:cursor-grabbing pointer-coarse:opacity-100"
-        >
-          <GripVertical className="size-4" />
-        </button>
+          className="pointer-events-none absolute top-0 left-0 size-9 touch-none rounded-md focus-visible:ring-2 focus-visible:ring-sidebar-ring any-pointer-coarse:pointer-events-auto"
+        />
       )}
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
@@ -326,6 +317,9 @@ function ProjectRow({
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => onEdit(project.id)}>
             <Pencil /> Edit Project
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setChangingIcon(true)}>
+            <Palette /> Change icon
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -370,6 +364,12 @@ function ProjectRow({
           </RemoveProjectDialog>
         </DropdownMenuContent>
       </DropdownMenu>
+      {changingIcon && (
+        <ProjectIconDialog
+          project={project}
+          onClose={() => setChangingIcon(false)}
+        />
+      )}
       {lifecycle.isPending && (
         <LoaderCircle
           aria-label={`Updating ${project.name} services`}
