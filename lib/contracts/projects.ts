@@ -2,6 +2,50 @@ import { z } from "zod"
 
 import { successEnvelopeSchema } from "./api.ts"
 
+export const projectIcons = [
+  "folder-open",
+  "code-xml",
+  "terminal",
+  "rocket",
+  "globe",
+  "database",
+  "server",
+  "layers",
+  "box",
+  "git-branch",
+  "cloud",
+  "smartphone",
+  "monitor",
+  "palette",
+  "shopping-bag",
+  "briefcase",
+  "book-open",
+  "flask-conical",
+  "bot",
+  "zap",
+  "star",
+] as const
+export const projectColors = [
+  "gray",
+  "red",
+  "orange",
+  "green",
+  "blue",
+  "purple",
+  "pink",
+] as const
+export const projectAppearanceSchema = z
+  .object({
+    icon: z.enum(projectIcons),
+    color: z.enum(projectColors),
+  })
+  .strict()
+export type ProjectAppearance = z.infer<typeof projectAppearanceSchema>
+export const defaultProjectAppearance: ProjectAppearance = {
+  icon: "folder-open",
+  color: "gray",
+}
+
 export const projectIdSchema = z.uuid()
 export const projectNameSchema = z.string().trim().min(1).max(120)
 export const projectDescriptionSchema = z.string().trim().max(2_000).nullable()
@@ -29,6 +73,7 @@ export const directoryAvailabilitySchema = z.enum([
 
 export const projectSummarySchema = z.object({
   id: projectIdSchema,
+  appearance: projectAppearanceSchema.optional(),
   name: projectNameSchema,
   description: projectDescriptionSchema,
   rootPath: z.string(),
@@ -87,6 +132,7 @@ export const projectSetupSchema = z
   .object({
     name: folderSegment,
     description: projectDescriptionSchema.optional().default(null),
+    appearance: projectAppearanceSchema.optional(),
     basePath: windowsAbsolutePathSchema,
     layout: z.enum(["single", "nested"]),
     repositories: z.array(repositorySchema).min(1).max(20),
@@ -129,16 +175,20 @@ export const PROJECT_SETUP_TIMEOUT_MS = 240_000
 export const registrationSchema = z.object({
   name: projectNameSchema,
   description: projectDescriptionSchema.optional().default(null),
+  appearance: projectAppearanceSchema.optional(),
   rootPath: windowsAbsolutePathSchema,
 }).strict()
 export const projectCreateSchema = z.union([registrationSchema,projectSetupSchema])
 export const projectUpdateSchema = z
   .object({
+    appearance: projectAppearanceSchema.optional(),
+    importAppearance: projectAppearanceSchema.optional(),
     name: projectNameSchema.optional(),
     description: projectDescriptionSchema.optional(),
     rootPath: windowsAbsolutePathSchema.optional(),
   })
   .strict()
+  .refine((value) => !value.importAppearance || Object.keys(value).length === 1, "Import icons separately.")
   .refine((value) => Object.keys(value).length > 0, "At least one update is required.")
 
 export const removalConfirmation = z.strictObject({

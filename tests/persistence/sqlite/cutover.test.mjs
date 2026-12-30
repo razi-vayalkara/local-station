@@ -396,5 +396,5 @@ test("adopts the SQLite schema version atomically and preserves existing writes"
   assert.deepEqual(read(), original)
   migrateSqliteSchema(options)
   migrateSqliteSchema(options)
-  assert.deepEqual(read(), { ...original, version: 4 })
+  assert.deepEqual(read(), { ...original, version: 5 })
 })

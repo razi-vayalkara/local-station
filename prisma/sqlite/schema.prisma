@@ -34,6 +34,8 @@ model Project {
   id                 String    @id @default(uuid())
   name               String
   description        String?
+  icon               String?
+  iconColor          String?
   rootPath           String
   normalizedRootPath String    @unique
   createdAt          DateTime  @default(dbgenerated("strftime('%Y-%m-%dT%H:%M:%fZ','now')"))

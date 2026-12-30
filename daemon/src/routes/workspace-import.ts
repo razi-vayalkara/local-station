@@ -345,12 +345,13 @@ export function registerWorkspaceRoutes(
             : await register(parsed.data, signal)
         const project = await getProject(id)
         if (!project) throw new ImportConflict()
-        const { _count, ...fields } = project
+        const { _count, icon, iconColor, ...fields } = project
         return context.json(
           {
             ok: true,
             data: {
               ...fields,
+              appearance: icon && iconColor ? { icon, color: iconColor } : undefined,
               serviceCount: _count.services,
               directoryAvailability: await getDirectoryAvailability(
                 project.rootPath

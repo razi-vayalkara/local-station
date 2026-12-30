@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useEffect } from "react"
 
 import { useProjectManagementDialogs } from "@/components/projects/project-management-dialogs"
+import { ProjectIcon } from "./project-icon"
 import { fetchProjects, projectKeys } from "@/lib/projects/browser-client"
 import {
   reconcileRecentProjects,
@@ -43,7 +44,9 @@ export function HomeWorkspace() {
     <div className="flex min-h-full flex-col">
       <div data-home-workspace className="mx-auto my-auto w-full max-w-2xl">
         <div className="mb-10">
-          <h2 className="text-2xl font-semibold tracking-tight">Local Station</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">
+            Local Station
+          </h2>
           <p className="mt-2 text-sm text-muted-foreground">
             Your local development workspace.
           </p>
@@ -87,9 +90,9 @@ export function HomeWorkspace() {
                     href={`/projects/${project.id}`}
                     className="flex min-w-0 items-start gap-3 rounded-md px-2 py-2 hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring"
                   >
-                    <FolderOpen
-                      aria-hidden="true"
-                      className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                    <ProjectIcon
+                      value={project.appearance}
+                      className="mt-0.5"
                     />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium">

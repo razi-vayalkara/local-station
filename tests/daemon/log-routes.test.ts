@@ -54,6 +54,8 @@ function setup(
         ? {
             id: projectId,
             name: "fixture",
+            icon: null,
+            iconColor: null,
             description: null,
             rootPath: "C:\\fixture",
             createdAt: new Date(),
