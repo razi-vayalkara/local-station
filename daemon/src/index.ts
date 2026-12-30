@@ -122,7 +122,7 @@ async function main(): Promise<void> {
         build: readBuildIdentity(),
       })
     }
-    console.info(`DevStation daemon listening on http://${config.expectedHost}`)
+    console.info(`Local Station daemon listening on http://${config.expectedHost}`)
   } catch (error) {
     control?.close()
     await disconnectApplicationDatabase().catch(() => undefined)
@@ -137,7 +137,7 @@ void main().catch((error) => {
   ) {
     console.error(error.message)
   } else {
-    console.error("DevStation daemon failed to start.")
+    console.error("Local Station daemon failed to start.")
   }
   process.exitCode = 1
 })

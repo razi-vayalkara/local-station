@@ -35,7 +35,7 @@ internal sealed record RuntimePackage(string Root, string Node, string Daemon, s
             var launcher = manifest.GetProperty("launcher");
             const string node = "node/node.exe", daemon = "dist/daemon/src/index.js", web = "scripts/web-server.mjs";
             if (manifest.GetProperty("formatVersion").GetInt32() != 3 || manifest.GetProperty("sqliteSchema").GetInt32() != 2 ||
-                entries.GetProperty("launcher").GetString() != "DevStation.exe" ||
+                entries.GetProperty("launcher").GetString() != "Local Station.exe" ||
                 entries.GetProperty("node").GetString() != node ||
                 !Entry(entries.GetProperty("daemon"), daemon, "{entry}") ||
                 !Entry(entries.GetProperty("web"), web, "--experimental-transform-types", "{entry}", "start") ||
@@ -62,7 +62,7 @@ internal sealed record RuntimePackage(string Root, string Node, string Daemon, s
             }
             if (asset is null) throw new InvalidDataException();
             string[] helpers = ["JobSupervisor", "TerminalSupervisor", "PortManager", "FolderPicker"];
-            string[] executableFiles = ["DevStation.exe", node, ..helpers.Select(name => $"dist/daemon/windows/DevStation.{name}.exe"), SqliteBinding];
+            string[] executableFiles = ["Local Station.exe", node, ..helpers.Select(name => $"dist/daemon/windows/DevStation.{name}.exe"), SqliteBinding];
             string[] sources =
             [
                 daemon, web, "scripts/web-http-listener.mjs", "build-info.json", "package.json",
@@ -100,7 +100,7 @@ internal sealed record RuntimePackage(string Root, string Node, string Daemon, s
             }
             using var onDiskBuild = ReadJson(Path.Combine(root, "build-info.json"), 32 * 1024);
             if (!JsonElement.DeepEquals(build, onDiskBuild.RootElement)) throw new InvalidDataException();
-            string executable = Path.Combine(root, "DevStation.exe");
+            string executable = Path.Combine(root, "Local Station.exe");
             if (!string.Equals(Environment.ProcessPath, executable, StringComparison.OrdinalIgnoreCase) ||
                 FileVersionInfo.GetVersionInfo(executable).ProductVersion != build.GetProperty("version").GetString())
                 throw new InvalidDataException();
@@ -112,7 +112,7 @@ internal sealed record RuntimePackage(string Root, string Node, string Daemon, s
         catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or
             JsonException or ArgumentException or KeyNotFoundException or FormatException)
         {
-            throw new LauncherException("INVALID_RUNTIME", "DevStation could not verify this Windows runtime package. Repair the installation.");
+            throw new LauncherException("INVALID_RUNTIME", "Local Station could not verify this Windows runtime package. Repair the installation.");
         }
     }
 

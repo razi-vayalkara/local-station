@@ -122,7 +122,7 @@ export function ProjectQuickActions({ projectId }: { projectId: string }) {
               <p className="text-sm text-muted-foreground">
                 No supported editors were found. Install an editor or put its
                 full .exe path in{" "}
-                <code>%LOCALAPPDATA%\DevStation\custom-editor.txt</code>, then
+                <code>%LOCALAPPDATA%\Local Station\custom-editor.txt</code>, then
                 refresh.
               </p>
             )}

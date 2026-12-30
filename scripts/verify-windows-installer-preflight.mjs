@@ -44,7 +44,7 @@ await withInstallerWorkspace(async (workspace) => {
       async () => {
         const runtime = await realpath(resolve(values.runtime))
         await verifyNodeExecutable(join(runtime, "node", "node.exe"))
-        await verifyX64Executable(join(runtime, "DevStation.exe"))
+        await verifyX64Executable(join(runtime, "Local Station.exe"))
         await verifyX64Executable(
           join(runtime, "installer", "DevStation.Setup.exe")
         )

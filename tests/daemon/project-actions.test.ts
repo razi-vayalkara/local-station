@@ -27,6 +27,13 @@ test("detects native editor binaries from Windows install locations and local co
   assert.deepEqual([...installed], [["vscode", vscode], ["idea", idea], ["custom", custom]])
   assert.equal(customEditorUnavailable, false)
 
+  const branded = join(fixture, "Local Station", "custom-editor.txt")
+  await mkdir(dirname(branded))
+  await writeFile(branded, vscode)
+  assert.equal((await findEditors(environment)).installed.get("custom"), vscode)
+  await writeFile(branded, "relative.exe")
+  assert.equal((await findEditors(environment)).customEditorUnavailable, true)
+
   const invalid = join(fixture, "Fake.exe")
   await writeFile(invalid, "This is not an executable")
   for (const executable of [invalid, "C:relative.exe", "\\\\host\\share\\editor.exe", `${custom} --arg`]) {

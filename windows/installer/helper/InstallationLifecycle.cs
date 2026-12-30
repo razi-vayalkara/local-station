@@ -137,7 +137,7 @@ internal static partial class SetupHost
             journal = new(recoveredId ?? Guid.NewGuid(), destination, digest, "staging", false, false, recover);
             Save(journal);
         }
-        var executable = Path.Combine(root, "DevStation.exe");
+        var executable = Path.Combine(root, "Local Station.exe");
         if (currentKey is not null && (journal.Phase != "publishing" ||
             currentKey.GetValue("DevStationInstallationId") as string != journal.Id.ToString("N")))
             throw new SetupFailure("EXISTING_INSTALLATION");
@@ -588,7 +588,8 @@ internal static partial class SetupHost
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int RegRenameKey(Microsoft.Win32.SafeHandles.SafeRegistryHandle key, string oldName, string newName);
 
-    private static void PublishLink(ConfigurationStore store, Guid id, Environment.SpecialFolder folder, string executable, string displayName)
+    private static void PublishLink(ConfigurationStore store, Guid id, Environment.SpecialFolder folder, string executable, string displayName,
+        string? previousExecutable = null)
     {
         string directory = Environment.GetFolderPath(folder);
         using var pins = new DirectoryPins(directory);
@@ -596,14 +597,20 @@ internal static partial class SetupHost
         string local = Path.Combine(store.JournalRoot, id.ToString("N") + "." + folder + ".lnk");
         try
         {
-            if (!PrivateFiles.Exists(link) && !PrivateFiles.Exists(local))
-                InstalledShortcut.Create(local, executable, id);
-            if (!PrivateFiles.Exists(link))
+            bool replace = PrivateFiles.Exists(link);
+            if (replace)
             {
-                RequireMatch(local);
-                // Same-volume rename only. The source stays intact if a redirected folder cannot be published atomically.
-                if (!MoveFileEx(local, link, 8)) throw new SetupFailure("SHORTCUT_PUBLICATION_FAILED");
+                SafePaths.Verify(link);
+                if (InstalledShortcut.Matches(link, executable, id)) return;
+                if (previousExecutable is null || !InstalledShortcut.Matches(link, previousExecutable, id))
+                    throw new SetupFailure("SHORTCUT_CONFLICT");
             }
+            if (!PrivateFiles.Exists(local)) InstalledShortcut.Create(local, executable, id);
+            RequireMatch(local);
+            // Publish in one rename, replacing only a verified shortcut from this installation.
+            const uint WriteThrough = 8, ReplaceExisting = 1;
+            if (!MoveFileEx(local, link, replace ? WriteThrough | ReplaceExisting : WriteThrough))
+                throw new SetupFailure("SHORTCUT_PUBLICATION_FAILED");
             RequireMatch(link);
         }
         catch (COMException) { throw new SetupFailure("SHORTCUT_PUBLICATION_FAILED"); }

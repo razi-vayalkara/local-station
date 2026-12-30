@@ -409,11 +409,11 @@ end;
 procedure CurPageChanged(PageID: Integer);
 begin
   case PageID of
-    wpWelcome: Log('DevStation wizard: welcome');
-    wpInfoBefore: Log('DevStation wizard: notices');
-    wpSelectDir: Log('DevStation wizard: location');
-    wpSelectTasks: Log('DevStation wizard: shortcuts');
-    wpReady: Log('DevStation wizard: ready');
+    wpWelcome: Log('Local Station wizard: welcome');
+    wpInfoBefore: Log('Local Station wizard: notices');
+    wpSelectDir: Log('Local Station wizard: location');
+    wpSelectTasks: Log('Local Station wizard: shortcuts');
+    wpReady: Log('Local Station wizard: ready');
   end;
 end;
 #endif
@@ -756,16 +756,16 @@ begin
   Destination := ExpandConstant('{app}');
   Notice := '';
   for Attempt := 1 to MaxUninstallAttempts do begin
-    Log('DevStation uninstall: checking running services and terminals.');
+    Log('Local Station uninstall: checking running services and terminals.');
 #ifdef InstallFixtureId
     if FixtureAuto and (Attempt > 1) and (ExpandConstant('{param:FIXTURECANCELREFRESH}') = '1') then
       FixtureCancel := True;
 #endif
     if not AuthorizeMaintenance(Destination, 'uninstall', Notice) then begin
-      Log('DevStation uninstall: removal did not proceed.');
+      Log('Local Station uninstall: removal did not proceed.');
       Abort;
     end;
-    Log('DevStation uninstall: removal authorized.');
+    Log('Local Station uninstall: removal authorized.');
 #ifdef InstallFixtureId
     if FixtureAuto and (Attempt <= StrToIntDef(ExpandConstant('{param:FIXTURESTALE}'), 0)) then
       MaintenanceConfirmation := 'stale';
@@ -780,9 +780,9 @@ begin
       Exit;
     end;
     Code := JsonValue(Reply, 'code');
-    Log('DevStation uninstall: helper failed with status ' + Code + '.');
+    Log('Local Station uninstall: helper failed with status ' + Code + '.');
     if Code = 'WORKLOAD_CHANGED' then
-      Log('DevStation uninstall: confirmation rejected (' + JsonValue(Reply, 'reason') + ').');
+      Log('Local Station uninstall: confirmation rejected (' + JsonValue(Reply, 'reason') + ').');
     if (Code <> 'WORKLOAD_CHANGED') or (Attempt = MaxUninstallAttempts) then begin
       SuppressibleMsgBox(ErrorMessage(Reply), mbError, MB_OK, IDOK);
       Abort;

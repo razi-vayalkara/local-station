@@ -13,9 +13,9 @@
   #else
     #define ProductName "Local Station"
     #define ProductId "{{F38C34E1-67D9-471D-B659-4BBA88712C91}"
-    #define DefaultPath "{localappdata}\Programs\DevStation"
+    #define DefaultPath "{localappdata}\Programs\Local Station"
   #endif
-  #define LaunchFile "DevStation.exe"
+  #define LaunchFile "Local Station.exe"
   #define AfterDesktop ""
   #define RunWait " nowait"
 #endif
