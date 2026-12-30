@@ -1286,6 +1286,57 @@ async function verifySmartService(id, projectPath, dialog, manual) {
   return savedUrl
 }
 
+async function verifySidebarOrder() {
+  for (const [index, rootPath] of [first, second, moved].entries()) {
+    const response = await fetch(new URL("/api/projects", app), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-DevStation-CSRF": "1" },
+      body: JSON.stringify({ name: "Project " + index, rootPath }),
+    })
+    assert.equal(response.status, 201)
+  }
+  const rows = "[data-inline-projects-sidebar] [data-project-navigation-item]"
+  const order = () => evaluate(`[...document.querySelectorAll('${rows} > a')].map(a => a.title)`)
+  await setViewport(1440, 900)
+  await navigate("/projects")
+  await waitFor(async () => (await order()).length === 3, "sidebar projects")
+  const [a,b,c] = await order()
+  const points = await evaluate(`[...document.querySelectorAll('${rows} > a')].map(a => {
+    const r = a.getBoundingClientRect()
+    return {x:r.left + 90, y:r.top + r.height / 2}
+  })`)
+  const mouse = (type, point, buttons) => command("Input.dispatchMouseEvent", {
+    type, ...point, buttons, button: "left", clickCount: 1,
+  })
+  await mouse("mousePressed", points[0], 1)
+  await mouse("mouseMoved", points[1], 1)
+  const end = { ...points[2], y: points[2].y + 8 }
+  await mouse("mouseMoved", end, 1)
+  await waitFor(() => evaluate(`!!document.querySelector('${rows}:last-child [data-project-drop-line=after]')`), "blue drop line")
+  assert.ok(await evaluate(`(() => {
+    const line = document.querySelector('[data-project-drop-line]')
+    const rect = line.getBoundingClientRect()
+    return rect.height >= 2 && rect.width > 100 &&
+      Math.abs(rect.bottom - line.parentElement.getBoundingClientRect().bottom) <= 2 &&
+      getComputedStyle(line).backgroundColor !== 'rgba(0, 0, 0, 0)'
+  })()`))
+  await mouse("mouseReleased", end, 0)
+  await waitFor(async () => (await order())[2] === a, "project moved")
+  assert.deepEqual(await order(), [b,c,a])
+  assert.equal(await evaluate("location.pathname"), "/projects")
+  await navigate("/projects")
+  await waitFor(async () => (await order()).length === 3, "reloaded projects")
+  assert.deepEqual(await order(), [b,c,a])
+  await evaluate(`document.querySelector('${rows}:last-child button[aria-label^=Reorder]').focus()`)
+  await key("Enter", 13)
+  await key("ArrowUp", 38)
+  await waitFor(() => evaluate("!!document.querySelector('[data-project-drop-line=before]')"), "keyboard drop line")
+  await key("Enter", 13)
+  await waitFor(async () => (await order())[1] === a, "keyboard reorder")
+  assert.deepEqual(await order(), [b,a,c])
+  console.log("Sidebar drag, insertion lines, saved order and keyboard reorder passed")
+}
+
 async function verifyBrowser() {
   if (!smartServiceOnly)
     assert.equal(
@@ -2066,11 +2117,12 @@ async function verifyBrowser() {
     console.log("Workspace import and repeat rescan passed")
     return
   }
-  if (process.argv.includes("--project-setup")) {
+  if (process.argv.includes("--project-setup") || process.argv.includes("--sidebar-order")) {
     await command("Page.addScriptToEvaluateOnNewDocument", {
       source: "const originalFetch = window.fetch.bind(window); window.fetch = (input, init) => input === '/api/application-update' ? Promise.resolve(Response.json({update:null})) : originalFetch(input, init)",
     })
   }
+  if (process.argv.includes("--sidebar-order")) return verifySidebarOrder()
   if (smartServiceOnly) {
     const response = await fetch(new URL("/api/projects", app), {
       method: "POST",

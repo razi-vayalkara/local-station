@@ -4,6 +4,39 @@ import type { ProjectRuntimeSummary } from "@/lib/contracts/runtime"
 export const PRIMARY_RAIL_WIDTH = 56
 export const RUNTIME_CACHE_FRESH_MS = 15_000
 
+export function orderSidebarProjects<T extends { id: string }>(
+  projects: T[],
+  order: string[]
+) {
+  if (!order.length) return projects
+  const rank = new Map(order.map((id, index) => [id, index]))
+  return [...projects].sort(
+    (a, b) =>
+      (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length)
+  )
+}
+
+export function moveSidebarProject(
+  projects: { id: string }[],
+  visible: { id: string }[],
+  source: string,
+  target: string,
+  after: boolean
+) {
+  const ids = visible.map(({ id }) => id)
+  const from = ids.indexOf(source)
+  const to = ids.indexOf(target)
+  if (from < 0 || to < 0) return
+  const destination = to + Number(after) - Number(from < to)
+  if (destination === from || source === target) return
+  ids.splice(from, 1)
+  ids.splice(destination, 0, source)
+  // Search hides rows, but their slots in the full order stay unchanged.
+  const shown = new Set(ids)
+  let index = 0
+  return projects.map(({ id }) => (shown.has(id) ? ids[index++] : id))
+}
+
 export type ApplicationModule = "projects" | "ports" | "settings" | "other"
 
 export type ProjectRuntimePresentation = {

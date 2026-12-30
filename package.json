@@ -1,6 +1,6 @@
 {
   "name": "local-station",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "license": "MIT",
   "type": "module",
   "private": true,
@@ -36,6 +36,7 @@
     "test:persistence:integration": "tsx --test tests/persistence/sqlite.integration.ts"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
     "@hono/node-server": "2.1.11",
     "@prisma/adapter-better-sqlite3": "7.10.1",
     "@prisma/client": "7.10.1",
