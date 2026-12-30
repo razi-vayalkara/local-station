@@ -90,8 +90,11 @@ export async function saveWorkspace(
         port: null,
         healthCheck: false,
       }))
+    const { appearance, ...registration } = input.project
     const data = {
-      ...input.project,
+      ...registration,
+      icon: appearance?.icon,
+      iconColor: appearance?.color,
       runProfiles: steps.length
         ? {
             create: {

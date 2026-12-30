@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react"
 import { z } from "zod"
+import { projectAppearanceSchema } from "./contracts/projects"
 import { editorIdSchema } from "./contracts/project-actions"
 
 const STORAGE_KEY = "devstation.preferences.v1"
@@ -66,6 +67,20 @@ const preferencesSchema = z.object({
   serviceLogListWidth: z.number().int().min(160).max(420).catch(220),
   projectSidebarCollapsed: z.boolean().catch(false),
   projectSidebarOrder: z.array(z.uuid()).catch([]),
+  // Read-only legacy data, removed after successful import.
+  projectAppearances: z
+    .record(z.string(), z.unknown())
+    .transform((entries) => {
+      const valid = Object.entries(entries).flatMap(([id, value]) => {
+        const parsed = projectAppearanceSchema.safeParse(value)
+        return z.uuid().safeParse(id).success && parsed.success
+          ? [[id, parsed.data] as const]
+          : []
+      })
+      return valid.length ? Object.fromEntries(valid) : undefined
+    })
+    .optional()
+    .catch(undefined),
   portSidebarCollapsed: z.boolean().catch(false),
   recentProjects: z.unknown().optional().transform(normalizeRecentProjects),
 })
@@ -162,6 +177,13 @@ export function setPreference<Key extends keyof Preferences>(
   }
   snapshot = { preferences, persistenceAvailable, ready: true }
   emit()
+}
+
+// Retain pre-upgrade choices only until SQLite acknowledges their import.
+export function clearImportedAppearances(ids: string[]) {
+  const remaining = { ...load().preferences.projectAppearances }
+  for (const id of ids) delete remaining[id]
+  setPreference("projectAppearances", remaining)
 }
 
 export function usePreferences(): Snapshot {

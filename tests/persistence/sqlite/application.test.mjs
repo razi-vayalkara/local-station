@@ -20,7 +20,7 @@ import {
 } from "../../../lib/persistence/sqlite-cutover.mjs"
 import { createPrivateFixture, verifyPrivateFixture } from "./fixture.mjs"
 
-for (const version of [1, 2, 3]) test(`version ${version} development upgrade preserves manual registrations and is repeatable`, (t) => {
+for (const version of [1, 2, 3, 4]) test(`version ${version} development upgrade preserves manual registrations and is repeatable`, (t) => {
   const { root } = createPrivateFixture(t)
   const file = join(root, "upgrade.sqlite")
   const projectId = randomUUID()
@@ -36,10 +36,11 @@ for (const version of [1, 2, 3]) test(`version ${version} development upgrade pr
     if (version >= 2) {
       before.prepare("INSERT INTO WorkspaceImport(projectId,requestId,requestDigest,revision,baseline) VALUES (?,?,'fixture','reviewed','{}')").run(projectId, randomUUID())
     }
-    if (version === 3) {
+    if (version >= 3) {
       before.exec(readFileSync("prisma/sqlite/migrations/20261222170000_run_profiles/migration.sql", "utf8"))
       before.prepare("INSERT INTO RunProfile(id,projectId,name,nameKey,configuration) VALUES (?,?,'Demo','demo','{}')").run(randomUUID(),projectId)
     }
+    if (version === 4) before.exec(readFileSync("prisma/sqlite/migrations/20261227120000_full_stack/migration.sql", "utf8"))
     before.pragma("user_version = " + version)
   } finally {
     before.close()
@@ -48,8 +49,9 @@ for (const version of [1, 2, 3]) test(`version ${version} development upgrade pr
   initializeDevelopmentSqlite(file)
   const after = new Database(file, { fileMustExist: true })
   try {
-    assert.equal(after.pragma("user_version", { simple: true }), 4)
-    assert.equal(after.prepare("SELECT count(*) FROM RunProfile").pluck().get(), version === 3 ? 1 : 0)
+    assert.equal(after.pragma("user_version", { simple: true }), 5)
+    assert.deepEqual(after.prepare("SELECT icon, iconColor FROM Project").get(), { icon: null, iconColor: null })
+    assert.equal(after.prepare("SELECT count(*) FROM RunProfile").pluck().get(), version >= 3 ? 1 : 0)
     assert.equal(after.prepare("SELECT name FROM Service WHERE projectId=?").pluck().get(projectId), "Web")
     assert.equal(after.prepare("SELECT revision FROM WorkspaceImport WHERE projectId=?").pluck().get(projectId), version >= 2 ? "reviewed" : undefined)
     assert.deepEqual(after.pragma("foreign_key_check"), [])

@@ -1308,6 +1308,13 @@ async function verifySidebarOrder() {
   const mouse = (type, point, buttons) => command("Input.dispatchMouseEvent", {
     type, ...point, buttons, button: "left", clickCount: 1,
   })
+  await mouse("mouseMoved", points[0], 0)
+  assert.ok(await evaluate(`(() => {
+    const row = document.querySelector('${rows}:first-child')
+    const icon = row.querySelector('[data-project-icon]')
+    return row.matches(':hover') && getComputedStyle(icon).visibility === 'visible' &&
+      !row.querySelector('button[aria-label^=Reorder] svg')
+  })()`), "hover keeps the project icon visible without a drag glyph")
   await mouse("mousePressed", points[0], 1)
   await mouse("mouseMoved", points[1], 1)
   const end = { ...points[2], y: points[2].y + 8 }
@@ -1329,12 +1336,29 @@ async function verifySidebarOrder() {
   assert.deepEqual(await order(), [b,c,a])
   await evaluate(`document.querySelector('${rows}:last-child button[aria-label^=Reorder]').focus()`)
   await key("Enter", 13)
+  await waitFor(() => evaluate("document.activeElement?.getAttribute('aria-pressed') === 'true'"), "keyboard drag activation")
+  await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))")
   await key("ArrowUp", 38)
   await waitFor(() => evaluate("!!document.querySelector('[data-project-drop-line=before]')"), "keyboard drop line")
   await key("Enter", 13)
   await waitFor(async () => (await order())[1] === a, "keyboard reorder")
   assert.deepEqual(await order(), [b,a,c])
-  console.log("Sidebar drag, insertion lines, saved order and keyboard reorder passed")
+  await command("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 })
+  const touch = (type, point) => command("Input.dispatchTouchEvent", {
+    type, touchPoints: point ? [point] : [],
+  })
+  const start = await evaluate(`(() => {
+    const r = document.querySelector('${rows}:first-child [data-project-icon]').getBoundingClientRect()
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+  })()`)
+  await touch("touchStart", start)
+  await touch("touchMove", { ...start, y: points[1].y })
+  await touch("touchMove", { ...start, y: end.y })
+  await waitFor(() => evaluate(`!!document.querySelector('${rows}:last-child [data-project-drop-line=after]')`), "touch drop line")
+  await touch("touchEnd")
+  await waitFor(async () => (await order())[2] === b, "touch reorder")
+  assert.deepEqual(await order(), [a,c,b])
+  console.log("Sidebar hover, drag, insertion lines, saved order, keyboard and touch reorder passed")
 }
 
 async function verifyBrowser() {
@@ -1418,7 +1442,7 @@ async function verifyBrowser() {
   await waitFor(
     async () => (await status())?.data?.state === "connected",
     "healthy production runtimes",
-    20_000
+    nextMode === "dev" ? 60_000 : 20_000
   )
   const liveUrl = new URL("/health/live", upstream)
   const unauthorized = await fetch(liveUrl, {
@@ -2189,6 +2213,17 @@ async function verifyBrowser() {
     uploadThroughput: -1,
   })
   if (process.argv.includes("--project-setup")) {
+    const picker = '[aria-label="Project appearance"]'
+    async function chooseIcon(icon, color) {
+      await press("Choose project icon and color", management)
+      await press(icon, picker)
+      await press(color, picker)
+      await press("Done", picker)
+    }
+    async function checkIcon(project, icon, color) {
+      const target = '[data-project-navigation-item] a[title="' + project + '"] [data-project-icon="' + icon + '"][data-icon-color="' + color + '"]'
+      await waitFor(() => evaluate("!!" + selector(target)), project + " displays " + color + " " + icon)
+    }
     await setViewport(1440, 900)
     await press("Settings", "[data-primary-navigation-rail]")
     await see("Theme", "[role=dialog]")
@@ -2208,6 +2243,7 @@ async function verifyBrowser() {
     await setViewport(1440, 900)
     await press("Create Project...", "main")
     await fill("#project-name", "Atlas")
+    await chooseIcon("rocket", "purple")
     await fill("#project-description", "Customer portal and billing API")
     await press("Project settings", management)
     await fill("#project-base", fixture)
@@ -2256,12 +2292,56 @@ async function verifyBrowser() {
     )
     await press("Add Existing Project...", "main")
     await fill("#project-name", "Existing")
+    await chooseIcon("database", "green")
     await fill("#project-description", "Existing folder fixture")
     await fill("#project-path", first)
     await press("Continue", management)
     await press("Deselect all", management)
     await press("Add Project", management)
     await see("Existing folder fixture")
+    await checkIcon("Existing", "database", "green")
+    await press("Edit Project")
+    await see("Save changes", management)
+    assert.ok(await evaluate("!!" + selector(management + ' [data-project-icon="database"][data-icon-color="green"]')))
+    await chooseIcon("star", "orange")
+    await press("Save changes", management)
+    await checkIcon("Existing", "star", "orange")
+    const readIcon = (project) => database.prepare(
+      "SELECT icon, iconColor FROM Project WHERE name = ?"
+    ).get(project)
+    assert.deepEqual(readIcon("Existing"), { icon: "star", iconColor: "orange" })
+    assert.deepEqual(readIcon("Atlas"), { icon: "rocket", iconColor: "purple" })
+    const priorPreferences = await evaluate("localStorage.getItem('devstation.preferences.v1')")
+    await evaluate("localStorage.removeItem('devstation.preferences.v1')")
+    await navigate("/projects")
+    await checkIcon("Atlas", "rocket", "purple")
+    await checkIcon("Existing", "star", "orange")
+    await openMenu("Actions for Existing")
+    await chooseMenuItem("Change icon")
+    await press("Use default", "[role=dialog]")
+    await press("Cancel", "[role=dialog]")
+    await checkIcon("Existing", "star", "orange")
+    await openMenu("Actions for Existing")
+    await chooseMenuItem("Change icon")
+    await press("Use default", "[role=dialog]")
+    await press("Save", "[role=dialog]")
+    await checkIcon("Existing", "folder-open", "gray")
+    assert.deepEqual(readIcon("Existing"), { icon: "folder-open", iconColor: "gray" })
+    // Simulate a project created before SQLite stored icons and a stale browser reset.
+    database.prepare("UPDATE Project SET icon = NULL, iconColor = NULL WHERE name = 'Standalone'").run()
+    const legacy = Object.fromEntries(database.prepare(
+      "SELECT id FROM Project WHERE name IN ('Standalone', 'Existing')"
+    ).all().map(({ id }) => [id, { icon: "cloud", color: "pink" }]))
+    await evaluate(`(() => {
+      const key = 'devstation.preferences.v1'
+      const stored = JSON.parse(${literal(priorPreferences)})
+      localStorage.setItem(key, JSON.stringify({ ...stored, projectAppearances: ${literal(legacy)} }))
+    })()`)
+    await navigate("/projects")
+    await checkIcon("Standalone", "cloud", "pink")
+    await checkIcon("Existing", "folder-open", "gray")
+    assert.deepEqual(readIcon("Standalone"), { icon: "cloud", iconColor: "pink" })
+    await waitFor(() => evaluate("!JSON.parse(localStorage.getItem('devstation.preferences.v1'))?.projectAppearances"), "legacy choices retired")
     assert.equal(
       await readFile(join(first, "fixture.txt"), "utf8"),
       "keep this file"

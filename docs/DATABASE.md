@@ -22,6 +22,10 @@ Back up the database before upgrading. After migration use a version 4 compatibl
 
 Set DEVSTATION_SQLITE_FILE in the ignored .env to an absolute file path in an existing directory. Generate a dedicated 32-byte base64 DEVSTATION_ENV_ENCRYPTION_KEY and keep a secure backup. The daemon initializes an empty development file transactionally. Run npm.cmd run db:generate for the typed client and npm.cmd run db:verify to check the configured development database. Integration checks allocate their own disposable databases and keys.
 
+## Project icons
+
+Schema version 5 adds nullable `Project.icon` and `Project.iconColor` fields. A project without a choice displays the gray folder. A browser with legacy icon preferences imports them by ID only while both columns are empty. An explicit reset stores the gray folder and prevents older browser choices from replacing it.
+
 ## Windows installation and maintenance
 
 Setup creates the database in private per-user storage. The launcher verifies the DPAPI-protected registration, storage generation, and matching activation before starting the daemon. The daemon checks the schema and authenticated cutover state, then verifies WAL, synchronous FULL, foreign keys, and the bounded busy timeout on its Prisma connection. The installer preserves the installation ID, protected configuration, encryption key, and data during repair, upgrade, uninstall, and retained reinstall.

@@ -147,6 +147,7 @@ test("production installer verifies migrations and redistribution files", async 
     "prisma/sqlite/migrations/20261222120000_workspace_import/migration.sql",
     "prisma/sqlite/migrations/20261222170000_run_profiles/migration.sql",
     "prisma/sqlite/migrations/20261227120000_full_stack/migration.sql",
+    "prisma/sqlite/migrations/20261230120000_project_appearance/migration.sql",
   ]
   const files = await Promise.all(
     [

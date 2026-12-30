@@ -46,6 +46,9 @@ function summary(project: ProjectRecord) {
     id: project.id,
     name: project.name,
     description: project.description,
+    appearance: project.icon && project.iconColor
+      ? { icon: project.icon, color: project.iconColor }
+      : undefined,
     rootPath: project.rootPath,
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),
@@ -87,7 +90,7 @@ export function registerProjectRoutes(app: Hono, terminalManager?: TerminalManag
       const rootPath = "basePath" in input
         ? await setupProject(input, findProjectByPath)
         : (await inspectDirectory(input.rootPath)).displayPath
-      const created = await createProject({ name: input.name, description: input.description, rootPath })
+      const created = await createProject({ name: input.name, description: input.description, appearance: input.appearance, rootPath })
       const stored = await getProject(created.id)
       return context.json({ ok: true as const, data: { ...summary(stored!), directoryAvailability: "available" as const } }, 201)
     } catch (error) {

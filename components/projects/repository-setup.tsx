@@ -15,6 +15,8 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { projectSetupSchema, type ProjectSetup } from "@/lib/contracts/projects"
+import type { ProjectAppearance } from "@/lib/contracts/projects"
+import { ProjectIcon } from "./project-icon"
 
 type Repository = ProjectSetup["repositories"][number]
 const empty: Repository = { folder: "", mode: "fresh", remote: "" }
@@ -52,7 +54,13 @@ export function useProjectSetup(
 
 type Setup = ReturnType<typeof useProjectSetup>
 
-export function FolderPreview({ setup }: { setup: Setup }) {
+export function FolderPreview({
+  setup,
+  appearance,
+}: {
+  setup: Setup
+  appearance: ProjectAppearance
+}) {
   const {
     input: { name, basePath, repositories },
     multi,
@@ -78,7 +86,7 @@ export function FolderPreview({ setup }: { setup: Setup }) {
           {basePath || "Choose a base path in Settings → Projects"}
         </div>
         <div className="flex items-center gap-2 font-medium">
-          <Folder className="size-4 shrink-0 text-blue-500" />
+          <ProjectIcon value={appearance} />
           {name || "Project name"}
         </div>
         <div className="mt-2 ml-2 space-y-2 border-l pl-3">
