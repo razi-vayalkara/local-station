@@ -52,6 +52,9 @@ import {
 import {
   portInspectionResponseSchema,
   developmentPortResponseSchema,
+  browserIconsResponseSchema,
+  openPortResponseSchema,
+  type OpenPortRequest,
   portInventoryResponseSchema,
   portTerminationResponseSchema,
 } from "../contracts/ports.ts"
@@ -515,6 +518,14 @@ export class DaemonClient {
       undefined,
       signal
     )
+  }
+
+  getBrowserIcons(signal?: AbortSignal) {
+    return this.request("/ports/browser-icons", browserIconsResponseSchema, "GET", undefined, signal)
+  }
+
+  openPort(input: OpenPortRequest, signal?: AbortSignal) {
+    return this.request("/ports/open", openPortResponseSchema, "POST", input, signal)
   }
 
   terminatePort(confirmationId: string, signal?: AbortSignal) {

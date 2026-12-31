@@ -1,6 +1,7 @@
 import type { Hono } from "hono"
 
-import { terminationConfirmationSchema } from "../../../lib/contracts/ports.ts"
+import { browserIcons, listBrowsers, openBrowser } from "../services/project-actions.ts"
+import { browserTarget, openPortSchema, terminationConfirmationSchema } from "../../../lib/contracts/ports.ts"
 import { PortManagementError, type PortManager } from "../ports/manager.ts"
 import { ProcessControlError } from "../process/errors.ts"
 
@@ -55,6 +56,8 @@ export function registerPortRoutes(
     "/ports/development",
     "/ports/development/:port",
     "/ports/inspect/:port",
+    "/ports/open",
+    "/ports/browser-icons",
     "/ports/terminate",
   ]) {
     app.use(path, async (context, next) => {
@@ -94,7 +97,7 @@ export function registerPortRoutes(
       try {
         return context.json({
           ok: true as const,
-          data: await ports.developmentInventory(port),
+          data: { ...await ports.developmentInventory(port), browsers: await listBrowsers() },
         })
       } catch (error) {
         if (error instanceof PortManagementError)
@@ -133,6 +136,33 @@ export function registerPortRoutes(
       if (error instanceof PortManagementError)
         return context.json(errorBody(error.code, error.message), status(error))
       throw error
+    }
+  })
+
+  app.get("/ports/browser-icons", async (context) =>
+    context.json({ ok: true as const, data: await browserIcons() })
+  )
+
+  app.post("/ports/open", async (context) => {
+    const input = openPortSchema.safeParse(
+      context.req.header("content-type")?.split(";", 1)[0] === "application/json"
+        ? await context.req.json().catch(() => null)
+        : null
+    )
+    if (!input.success)
+      return context.json(errorBody("INVALID_REQUEST", "Invalid listener."), 400)
+    try {
+      const { listeners } = await ports.developmentInventory()
+      const listener = listeners.find((item) => item.id === input.data.listenerId)
+      const target = listener && browserTarget(listener)
+      if (!target)
+        return context.json(errorBody("LISTENER_CHANGED", "The listener is no longer available."), 409)
+      await openBrowser(target, input.data.browser)
+      return context.json({ ok: true, data: { opened: true } })
+    } catch (error) {
+      if (error instanceof PortManagementError)
+        return context.json(errorBody(error.code, error.message), status(error))
+      return context.json(errorBody("BROWSER_LAUNCH_FAILED", "Windows could not open the selected browser."), 503)
     }
   })
 

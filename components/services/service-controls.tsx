@@ -16,6 +16,7 @@ import Link from "next/link"
 import { useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { ServiceBrowserActions } from "@/components/ports/open-browser"
 import {
   Tooltip,
   TooltipContent,
@@ -225,6 +226,10 @@ export function ServiceControls({
         >
           <RotateCw />
         </ServiceAction>
+        {!disconnected && status === "RUNNING" && runtime?.executionId &&
+          service.category !== "DATABASE" && service.category !== "WORKER" && (
+          <ServiceBrowserActions executionId={runtime.executionId} compact={compact} />
+        )}
         {compact && (
           <Tooltip>
             <TooltipTrigger asChild>

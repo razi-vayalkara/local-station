@@ -2,6 +2,9 @@ import type { z } from "zod"
 
 import {
   developmentPortResponseSchema,
+  browserIconsResponseSchema,
+  openPortResponseSchema,
+  openPortSchema,
   portInspectionResponseSchema,
   portInventoryResponseSchema,
   portNumberSchema,
@@ -19,6 +22,8 @@ export type PortGatewayOperation =
   | { kind: "inventory" }
   | { kind: "development"; port?: string }
   | { kind: "inspection"; port: string }
+  | { kind: "open" }
+  | { kind: "browser-icons" }
   | { kind: "termination" }
 
 function failure(code: string, message: string, status: number) {
@@ -63,7 +68,7 @@ export async function handlePortGateway(
   environment: Environment = process.env,
   fetchImplementation: DaemonFetch = fetch
 ): Promise<Response> {
-  const mutation = operation.kind === "termination"
+  const mutation = operation.kind === "termination" || operation.kind === "open"
   if (request.method !== (mutation ? "POST" : "GET"))
     return failure(
       "METHOD_NOT_ALLOWED",
@@ -93,7 +98,12 @@ export async function handlePortGateway(
     port = parsed.data
   }
   let confirmationId: string | undefined
-  if (mutation) {
+  let selection: z.infer<typeof openPortSchema> | undefined
+  if (operation.kind === "open") {
+    const input = await parseBoundedJson(request, openPortSchema)
+    if (!input?.success) return failure("INVALID_REQUEST", "Invalid listener.", 400)
+    selection = input.data
+  } else if (operation.kind === "termination") {
     if (
       request.headers.get("content-type")?.split(";", 1)[0] !==
       "application/json"
@@ -152,6 +162,12 @@ export async function handlePortGateway(
     } else if (operation.kind === "inspection") {
       result = await client.inspectPort(port!, request.signal)
       schema = portInspectionResponseSchema
+    } else if (operation.kind === "browser-icons") {
+      result = await client.getBrowserIcons(request.signal)
+      schema = browserIconsResponseSchema
+    } else if (operation.kind === "open") {
+      result = await client.openPort(selection!, request.signal)
+      schema = openPortResponseSchema
     } else {
       result = await client.terminatePort(confirmationId!, request.signal)
       schema = portTerminationResponseSchema
@@ -195,6 +211,7 @@ export async function handlePortGateway(
       : code === "TERMINATION_DENIED"
         ? 403
         : [
+              "BROWSER_LAUNCH_FAILED",
               "PORT_INSPECTION_FAILED",
               "TERMINATION_TIMEOUT",
               "TERMINATION_UNVERIFIED",
@@ -202,6 +219,7 @@ export async function handlePortGateway(
           ? 503
           : 400
     const messages: Record<string, string> = {
+      BROWSER_LAUNCH_FAILED: "Windows could not open the selected browser.",
       INVALID_PORT: "Port must be an integer from 1 through 65535.",
       PORT_INSPECTION_FAILED: "Local listener inspection failed.",
       CONFIRMATION_INVALID:

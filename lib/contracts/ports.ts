@@ -123,6 +123,18 @@ const portEndpointSchema = localListenerSchema
 
 export const portSelectionIdSchema = z.string().regex(/^[a-f0-9]{64}$/)
 
+export const browserSchema = z.enum(["chrome", "edge", "firefox", "brave", "vivaldi", "opera"])
+export type BrowserId = z.infer<typeof browserSchema>
+export const browserIconsResponseSchema = successEnvelopeSchema(
+  z.partialRecord(browserSchema, z.string().max(16_384).regex(/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/))
+)
+export const openPortSchema = z.strictObject({
+  listenerId: portSelectionIdSchema,
+  browser: browserSchema.optional(),
+})
+export type OpenPortRequest = z.infer<typeof openPortSchema>
+export const openPortResponseSchema = successEnvelopeSchema(z.strictObject({ opened: z.literal(true) }))
+
 export const developmentPortSchema = z
   .object({
     id: portSelectionIdSchema,
@@ -174,9 +186,27 @@ export const developmentPortResponseSchema = successEnvelopeSchema(
   z
     .object({
       listeners: z.array(developmentPortSchema).max(4_096),
+      browsers: z.array(browserSchema).optional(),
       truncated: z.boolean(),
     })
     .strict()
 )
 
 export type DevelopmentPort = z.infer<typeof developmentPortSchema>
+
+// A user can explicitly try HTTP on a managed service without claiming that
+// its protocol was detected or probing unrelated processes.
+export function browserTarget(listener: DevelopmentPort) {
+  const url = `http://localhost:${listener.port}/`
+  if (listener.webUrl) return url
+  if (listener.ownership.kind !== "MANAGED") return null
+  for (const endpoint of listener.endpoints) {
+    if (endpoint.protocol !== "TCP") continue
+    const { addressFamily, localAddress, scopeId } = endpoint
+    if (addressFamily === "IPV4" && (localAddress === "127.0.0.1" || localAddress === "0.0.0.0"))
+      return url
+    if (addressFamily === "IPV6" && scopeId === 0 && (localAddress === "::1" || localAddress === "::"))
+      return url
+  }
+  return null
+}

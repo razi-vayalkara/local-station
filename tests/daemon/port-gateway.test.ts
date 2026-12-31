@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import type { Environment } from "../../daemon/src/config/environment.ts"
+import { PortManager } from "../../daemon/src/ports/manager.ts"
 import { createDaemonApp } from "../../daemon/src/app.ts"
 import { validateDaemonEnvironment } from "../../daemon/src/config/environment.ts"
 import type { DaemonFetch } from "../../lib/daemon/client.ts"
@@ -297,4 +298,35 @@ test("development port gateway validates the fixed route and rejects unsanitized
     )
     assert.equal(result.status, expected)
   }
+})
+
+test("opening a browser requires CSRF and a current listener, never a supplied URL", async (t) => {
+  const listenerId = "a".repeat(64)
+  const config = validateDaemonEnvironment(environment)
+  const app = createDaemonApp(config)
+  const inventory = t.mock.method(PortManager.prototype, "developmentInventory", async () => ({
+    listeners: [], truncated: false,
+  }))
+  const send = (body: object, csrf = true) => handlePortGateway(
+    local("http://127.0.0.1:7700/api/ports/open", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-DevStation-CSRF": csrf ? "1" : "" },
+      body: JSON.stringify(body),
+    }),
+    { kind: "open" },
+    environment,
+    async (url, init) => {
+      const headers = new Headers(init?.headers)
+      headers.set("Host", config.expectedHost)
+      return app.request(String(url), { ...init, headers })
+    }
+  )
+  assert.equal((await send({ listenerId }, false)).status, 403)
+  assert.equal((await send({ listenerId, url: "https://example.com" })).status, 400)
+  assert.equal((await send({ listenerId, browser: "custom.exe" })).status, 400)
+  assert.equal(inventory.mock.callCount(), 0)
+  const stale = await send({ listenerId, browser: "edge" })
+  assert.equal(stale.status, 409)
+  assert.equal((await stale.json()).error.code, "LISTENER_CHANGED")
+  assert.equal(inventory.mock.callCount(), 1)
 })
