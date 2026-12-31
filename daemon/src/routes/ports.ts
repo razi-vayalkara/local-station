@@ -2,10 +2,13 @@ import type { Hono } from "hono"
 
 import {
   developmentPortSchema,
+  browserTarget,
+  openPortSchema,
   managedServiceBrowserUrl,
   openPortBrowserSchema,
   terminationConfirmationSchema,
 } from "../../../lib/contracts/ports.ts"
+import { browserIcons, listBrowsers, openBrowser } from "../services/project-actions.ts"
 import { PortManagementError, type PortManager } from "../ports/manager.ts"
 import { ProcessControlError } from "../process/errors.ts"
 import { launchOnDesktop } from "../services/desktop-launch.ts"
@@ -62,6 +65,8 @@ export function registerPortRoutes(
     "/ports/development/:port",
     "/ports/open-browser",
     "/ports/inspect/:port",
+    "/ports/open",
+    "/ports/browser-icons",
     "/ports/terminate",
   ]) {
     app.use(path, async (context, next) => {
@@ -101,7 +106,7 @@ export function registerPortRoutes(
       try {
         return context.json({
           ok: true as const,
-          data: await ports.developmentInventory(port),
+          data: { ...await ports.developmentInventory(port), browsers: await listBrowsers() },
         })
       } catch (error) {
         if (error instanceof PortManagementError)
@@ -208,6 +213,50 @@ export function registerPortRoutes(
       throw error
     }
   })
+
+  app.get("/ports/browser-icons", async (context) =>
+    context.json({ ok: true as const, data: await browserIcons() })
+  )
+
+  app.post("/ports/open", async (context) => {
+    const input = openPortSchema.safeParse(
+      context.req.header("content-type")?.split(";", 1)[0] === "application/json"
+        ? await context.req.json().catch(() => null)
+        : null
+    )
+    if (!input.success)
+      return context.json(errorBody("INVALID_REQUEST", "Invalid listener."), 400)
+    const signal = AbortSignal.any([
+      context.req.raw.signal,
+      AbortSignal.timeout(Math.max(requestTimeoutMs, 12_000)),
+    ])
+    try {
+      const { listeners, truncated } = await ports.developmentInventory()
+      const listener = developmentPortSchema.safeParse(listeners.find((item) => item.id === input.data.listenerId))
+      const target = listener.success ? browserTarget(listener.data) : null
+      const ambiguous = listener.success && listeners.some((item) =>
+        item.id !== listener.data.id && item.port === listener.data.port &&
+        item.endpoints.some((endpoint) => endpoint.protocol === "TCP" &&
+          ((endpoint.addressFamily === "IPV4" && ["127.0.0.1", "0.0.0.0"].includes(endpoint.localAddress)) ||
+           (endpoint.addressFamily === "IPV6" && endpoint.scopeId === 0 && ["::1", "::"].includes(endpoint.localAddress)))))
+      if (!target || ambiguous || truncated)
+        return context.json(errorBody("LISTENER_CHANGED", "The listener is no longer available."), 409)
+      signal.throwIfAborted()
+      await openBrowser(target, input.data.browser)
+      return context.json({ ok: true, data: { opened: true } })
+    } catch (error) {
+      if (error instanceof PortManagementError)
+        return context.json(errorBody(error.code, error.message), status(error))
+      return context.json(errorBody("BROWSER_LAUNCH_FAILED", "Windows could not open the selected browser."), 503)
+    }
+  })
+
+  app.all("/ports/browser-icons", (context) =>
+    context.json(errorBody("METHOD_NOT_ALLOWED", "The HTTP method is not supported."), 405, { Allow: "GET" })
+  )
+  app.all("/ports/open", (context) =>
+    context.json(errorBody("METHOD_NOT_ALLOWED", "The HTTP method is not supported."), 405, { Allow: "POST" })
+  )
 
   app.post("/ports/terminate", async (context) => {
     if (

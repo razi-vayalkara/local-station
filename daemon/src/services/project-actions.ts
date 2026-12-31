@@ -3,6 +3,7 @@ import { open, readdir, realpath } from "node:fs/promises"
 import { win32 as path } from "node:path"
 import { promisify } from "node:util"
 
+import type { BrowserId } from "../../../lib/contracts/ports.ts"
 import type { EditorId, ProjectAction } from "../../../lib/contracts/project-actions.ts"
 import { normalizeWindowsProjectPath } from "../../../lib/persistence/paths.ts"
 import { launchOnDesktop } from "./desktop-launch.ts"
@@ -208,4 +209,61 @@ export async function openProjectRoot(savedRoot: string, input: ProjectAction) {
   } catch (cause) {
     throw new ProjectActionError("DESKTOP_LAUNCH_FAILED", "Windows could not open the project.", { cause })
   }
+}
+
+const browserPaths: Record<BrowserId, string> = {
+  chrome: "Google/Chrome/Application/chrome.exe",
+  edge: "Microsoft/Edge/Application/msedge.exe",
+  firefox: "Mozilla Firefox/firefox.exe",
+  brave: "BraveSoftware/Brave-Browser/Application/brave.exe",
+  vivaldi: "Vivaldi/Application/vivaldi.exe",
+  opera: "Opera/opera.exe",
+}
+
+function findBrowser(id: BrowserId, environment: NodeJS.ProcessEnv) {
+  const local = environment.LOCALAPPDATA
+  const roots = localPaths([
+    environment.ProgramFiles, environment["ProgramFiles(x86)"], environment.ProgramW6432,
+    local, local && path.join(local, "Programs"),
+  ])
+  return firstExecutable(roots.map((root) => path.join(root, browserPaths[id])))
+}
+
+export async function detectBrowsers(environment: NodeJS.ProcessEnv) {
+  const ids = Object.keys(browserPaths) as BrowserId[]
+  const paths = await Promise.all(ids.map((id) => findBrowser(id, environment)))
+  return ids.filter((_, index) => paths[index])
+}
+
+// Inventory polls every five seconds. Recheck the executable separately at launch.
+let browserCache: { expires: number; ids: Promise<BrowserId[]> } | undefined
+export function listBrowsers() {
+  if (!browserCache || browserCache.expires <= Date.now()) {
+    browserCache = { expires: Date.now() + 60_000, ids: detectBrowsers(process.env) }
+  }
+  return browserCache.ids
+}
+
+export async function browserIcons() {
+  const ids = await listBrowsers()
+  const paths = await Promise.all(ids.map((id) => findBrowser(id, process.env)))
+  const installed = ids.flatMap((id, index) => {
+    const executable = paths[index]
+    return executable ? [{ id, executable }] : []
+  })
+  const icons = await readEditorIcons(installed.map(({ executable }) => executable))
+  const result: Partial<Record<BrowserId, string>> = {}
+  installed.forEach(({ id }, index) => {
+    if (icons[index]) result[id] = icons[index]
+  })
+  return result
+}
+
+export async function openBrowser(url: string, browser?: BrowserId) {
+  requireWindows()
+  if (!/^http:\/\/localhost:[1-9]\d{0,4}\/$/.test(url)) throw new Error("Invalid listener URL")
+  if (!browser) return launchOnDesktop(url)
+  const executable = await findBrowser(browser, process.env)
+  if (!executable) throw new Error("Browser unavailable")
+  await launchOnDesktop(executable, url)
 }
