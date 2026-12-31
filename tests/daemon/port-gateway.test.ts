@@ -436,3 +436,59 @@ test("opening a browser requires CSRF and a current listener, never a supplied U
   assert.equal((await stale.json()).error.code, "LISTENER_CHANGED")
   assert.equal(inventory.mock.callCount(), 1)
 })
+
+test("browser picker refuses ambiguous or incomplete loopback inventory", async (t) => {
+  const id = "a".repeat(64)
+  const endpoint = {
+    id: "b".repeat(64), protocol: "TCP", addressFamily: "IPV4",
+    localAddress: "127.0.0.1", scopeId: null,
+  } as const
+  const listener: DevelopmentPort = {
+    id, port: 3000, pid: 300, processName: "node.exe",
+    ownership: { kind: "EXTERNAL" }, endpoints: [endpoint],
+    webUrl: "http://127.0.0.1:3000/",
+  }
+  const peer: DevelopmentPort = {
+    ...listener, id: "c".repeat(64), pid: 301, webUrl: null,
+    endpoints: [{ ...endpoint, addressFamily: "IPV6", localAddress: "::1", scopeId: 0 }],
+  }
+  const config = validateDaemonEnvironment(environment)
+  const app = createDaemonApp(config)
+  let result = { listeners: [listener, peer], truncated: false }
+  t.mock.method(PortManager.prototype, "developmentInventory", async () => result)
+  const send = () => handlePortGateway(
+    local("http://127.0.0.1:7700/api/ports/open", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-DevStation-CSRF": "1" },
+      body: JSON.stringify({ listenerId: id, browser: "edge" }),
+    }),
+    { kind: "open" }, environment, async (url, init) => {
+      const headers = new Headers(init?.headers)
+      headers.set("Host", config.expectedHost)
+      return app.request(String(url), { ...init, headers })
+    }
+  )
+  for (const inventory of [result, { listeners: [listener], truncated: true }]) {
+    result = inventory
+    const response = await send()
+    assert.equal(response.status, 409)
+    assert.equal((await response.json()).error.code, "LISTENER_CHANGED")
+  }
+})
+
+test("browser picker forwards only the validated listener and selected browser", async () => {
+  const listenerId = "a".repeat(64)
+  const response = await handlePortGateway(
+    local("http://127.0.0.1:7700/api/ports/open", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-DevStation-CSRF": "1" },
+      body: JSON.stringify({ listenerId, browser: "edge" }),
+    }),
+    { kind: "open" }, environment, async (url, init) => {
+      assert.equal(String(url), "http://127.0.0.1:7701/ports/open")
+      assert.deepEqual(JSON.parse(String(init?.body)), { listenerId, browser: "edge" })
+      return Response.json({ ok: true, data: { opened: true } })
+    }
+  )
+  assert.equal(response.status, 200)
+})
