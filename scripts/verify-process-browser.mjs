@@ -235,13 +235,14 @@ async function verifyBrowserRequest(button, listenerId) {
     delete window.browserLaunch
     const fetch = window.fetch
     window.fetch = (url, options) => {
-      if (url !== "/api/ports/open-browser") return fetch(url, options)
+      if (url !== "/api/ports/open") return fetch(url, options)
       window.browserLaunch = { method: options.method, body: JSON.parse(options.body) }
       window.fetch = fetch
       return Promise.resolve(Response.json({ ok: true, data: { opened: true } }))
     }
   })()`)
-  await click(button, "open running service in default browser")
+  await click(button, "open running service browser picker")
+  await click(control("Open browser", '[role="dialog"]'), "confirm default browser")
   await waitFor(() => evaluate("Boolean(window.browserLaunch)"), "browser launch request")
   assert.deepEqual(await evaluate("window.browserLaunch"), {
     method: "POST",
@@ -394,7 +395,7 @@ try {
   })
   await openBrowser(join(fixture, "edge-profile"))
   const serviceRow = `[data-service-id="${serviceId}"]`
-  const browserAction = control("Open Fixture app in default browser", serviceRow)
+  const browserAction = "(" + control("Open browser on port " + port, serviceRow) + " ?? " + control("Open as HTTP on port " + port, serviceRow) + ")"
   const rowStatus = `document.querySelector(${literal(`${serviceRow} [role="status"]`)})`
   await navigate(`/projects/${projectId}`)
   await waitFor(
@@ -455,7 +456,7 @@ try {
   await evaluate(`(() => {
     const fetch = window.fetch
     window.fetch = (url, options) => {
-      if (url !== "/api/ports/open-browser") return fetch(url, options)
+      if (url !== "/api/ports/open") return fetch(url, options)
       window.fetch = fetch
       return Promise.resolve(Response.json({
         ok: false,
@@ -463,12 +464,13 @@ try {
       }, { status: 503 }))
     }
   })()`)
-  await click(browserAction, "show service browser launch error")
+  await click(browserAction, "show service browser picker")
+  await click(control("Open browser", '[role="dialog"]'), "show service browser launch error")
   await waitFor(
-    () => evaluate(`document.querySelector('[data-slot="toast"]')?.textContent.includes("Browser launch failed.")`),
-    "browser launch error toast"
+    () => evaluate(`document.querySelector('[role="dialog"] [role="alert"]')?.textContent.includes("Browser launch failed.")`),
+    "browser launch error in picker"
   )
-  await evaluate(`document.querySelector('[data-slot="toast"] button')?.click()`)
+  await click(control("Cancel", '[role="dialog"]'), "close the browser picker")
   await navigate(`/projects/${projectId}/services/${serviceId}`)
   await see("Running")
   await see(String(first.pid))
@@ -521,7 +523,7 @@ try {
   assert.equal((await daemonRuntime()).pid, null)
   await waitFor(() => processGone(restarted.pid), "stopped service PID to exit")
   await assertReleased(port, restartedListener)
-  const staleBrowser = await api("/api/ports/open-browser", {
+  const staleBrowser = await api("/api/ports/open", {
     method: "POST",
     body: JSON.stringify({ listenerId: browserListener.id }),
   })
