@@ -8,7 +8,6 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
-  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,
@@ -104,7 +103,7 @@ export function OpenBrowser({
           {!compact && label}
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Open in browser</DialogTitle>
           <DialogDescription>
@@ -122,7 +121,7 @@ export function OpenBrowser({
               })
           }}
         >
-          <DialogBody>
+          <div className="grid min-w-0 gap-4">
             <fieldset
               className="grid max-h-72 gap-2 overflow-y-auto p-1"
               disabled={launch.isPending}
@@ -165,7 +164,7 @@ export function OpenBrowser({
                 {launch.error.message}
               </p>
             )}
-          </DialogBody>
+          </div>
           <DialogFooter>
             <DialogClose asChild>
               <Button
