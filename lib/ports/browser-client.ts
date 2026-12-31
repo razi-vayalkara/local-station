@@ -4,6 +4,9 @@ import { errorEnvelopeSchema } from "../contracts/api"
 import {
   developmentPortResponseSchema,
   openPortBrowserResponseSchema,
+  browserIconsResponseSchema,
+  openPortResponseSchema,
+  type OpenPortRequest,
   portInspectionResponseSchema,
   portInventoryResponseSchema,
   portTerminationResponseSchema,
@@ -107,4 +110,15 @@ export async function terminatePort(confirmationId: string) {
       body: JSON.stringify({ confirmationId }),
     })
   ).data
+}
+
+export async function fetchBrowserIcons(signal: AbortSignal) {
+  return (await request("/api/ports/browser-icons", browserIconsResponseSchema, { signal })).data
+}
+
+export async function openPort(input: OpenPortRequest) {
+  return request("/api/ports/open", openPortResponseSchema, {
+    method: "POST",
+    body: JSON.stringify(input),
+  })
 }

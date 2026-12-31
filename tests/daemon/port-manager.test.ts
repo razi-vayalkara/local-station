@@ -12,6 +12,7 @@ import type {
   ManagedProcessOwnership,
   ProcessManager,
 } from "../../daemon/src/process/manager.ts"
+import { browserTarget } from "../../lib/contracts/ports.ts"
 import { LogManager } from "../../daemon/src/logs/manager.ts"
 import { NodeProcessAdapter } from "../../daemon/src/process/adapter.ts"
 import {
@@ -663,6 +664,11 @@ test("development projection groups verified endpoints and excludes unsupported 
     capturedLogs: true,
   })
   assert.equal(managedRow.webUrl, null)
+  assert.equal(browserTarget(managedRow), "http://localhost:8765/")
+  assert.equal(browserTarget({ ...managedRow, ownership: { kind: "EXTERNAL" } }), null)
+  assert.equal(browserTarget({ ...managedRow, endpoints: [managedRow.endpoints[1]] }), null)
+  assert.equal(browserTarget({ ...managedRow, endpoints: [{ ...managedRow.endpoints[1], protocol: "TCP" }] }), "http://localhost:8765/")
+  assert.equal(browserTarget(externalRow), "http://localhost:8765/")
   assert.equal(externalRow.webUrl, "http://127.0.0.1:8765/")
   assert.equal(
     (await ports.developmentInventory(3000)).listeners[0].ownership.kind,

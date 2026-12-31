@@ -7,7 +7,6 @@ import {
   Braces,
   Eye,
   FileText,
-  Globe,
   LoaderCircle,
   Pencil,
   Play,
@@ -19,7 +18,7 @@ import Link from "next/link"
 import { useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { useToast } from "@/components/ui/toast"
+import { ServiceBrowserActions } from "@/components/ports/open-browser"
 import {
   Tooltip,
   TooltipContent,
@@ -28,11 +27,6 @@ import {
 import type { ServiceRuntime } from "@/lib/contracts/runtime"
 import type { ServiceSummary } from "@/lib/contracts/services"
 import type { DevelopmentPort } from "@/lib/contracts/ports"
-import {
-  openPortBrowser,
-  PortApiError,
-  portKeys,
-} from "@/lib/ports/browser-client"
 import { cn } from "@/lib/utils"
 import {
   operateService,
@@ -192,7 +186,6 @@ export function ServiceControls({
   const editButton = useRef<HTMLButtonElement>(null)
   const restoringEnvironmentFocus = useRef(false)
   const [error, setError] = useState("")
-  const { error: showErrorToast } = useToast()
   const client = useQueryClient()
   const status = runtime?.status
   const active = !!status && activeStatuses.has(status)
@@ -216,19 +209,6 @@ export function ServiceControls({
       client.invalidateQueries({
         queryKey: runtimeKeys.project(service.projectId),
       }),
-  })
-  const browser = useMutation({
-    mutationFn: openPortBrowser,
-    retry: false,
-    onError: (cause) => {
-      showErrorToast(
-        cause instanceof PortApiError
-          ? cause.message
-          : "The default browser could not be opened."
-      )
-      if (cause instanceof PortApiError && cause.code === "LISTENER_CHANGED")
-        void client.invalidateQueries({ queryKey: portKeys.development() })
-    },
   })
   const busy =
     !runtime ||
@@ -272,17 +252,11 @@ export function ServiceControls({
         >
           <RotateCw />
         </ServiceAction>
-        {compact &&
-          browserListener &&
-          !disconnected &&
-          status === "RUNNING" && (
-            <ServiceAction
-              compactLabel={`Open ${service.name} in default browser`}
-              disabled={browser.isPending}
-              onClick={() => browser.mutate(browserListener.id)}
-            >
-              <Globe />
-            </ServiceAction>
+        {!disconnected && status === "RUNNING" && runtime?.executionId &&
+          service.category !== "DATABASE" && service.category !== "WORKER" &&
+          (!compact || browserListener) && (
+            <ServiceBrowserActions executionId={runtime.executionId} compact={compact}
+              preferredListenerId={browserListener?.id} />
           )}
         {compact && (
           <SourceControl projectId={service.projectId} service={service} />
